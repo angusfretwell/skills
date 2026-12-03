@@ -53,7 +53,7 @@ scroll_down() {
   done
 }
 
-agent-browser --init-script "$run_dir/hide-devtools.js" --state "$run_dir/auth.json" open http://localhost:3000/projects
+agent-browser --args "--force-device-scale-factor=2" --init-script "$run_dir/hide-devtools.js" --state "$run_dir/auth.json" open http://localhost:3000/projects
 agent-browser set viewport 1440 900 2
 agent-browser wait --load networkidle
 
@@ -73,7 +73,7 @@ agent-browser wait 2000
 agent-browser record stop
 ```
 
-Each take runs in a session of its own, because `--init-script` and `--state` apply only at launch. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold.
+Each take runs in a session of its own, because `--args`, `--init-script`, and `--state` apply only at launch. Set `--force-device-scale-factor` to the frame's DPR: `set viewport` only emulates the DPR inside the page, while the recording captures at the window's real scale, so without the flag the take comes out upscaled and soft. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold.
 
 Pacing:
 
@@ -85,7 +85,7 @@ Done when every rehearsed step is in the script as its take command, with its se
 
 ## 3. Shoot
 
-Run the script, then read `<flow-slug>.contact-sheet.png`, saved beside the video. It keeps only frames where much of the screen changed, so a small settle like a toast or a typed value may not appear. When the script fails or the contact sheet shows a wrong screen, undo what the take created, fix the step, and shoot again from the top.
+Run the script, then read `<flow-slug>.contact-sheet.png`, saved beside the video. It keeps only frames where much of the screen changed, so a small settle like a toast or a typed value may not appear. When the script fails or the contact sheet shows a wrong screen, undo what the take created, fix the step, and shoot again from the top. When `record stop` reports that the encoder or contact sheet analyser fell behind, shoot again; when it fails twice, set the flow aside with the error, since the frame is more than this machine can encode.
 
 When the brief asks for GIFs, convert the video to a GIF beside it, scaled to the viewport's CSS width:
 
