@@ -18,6 +18,12 @@ Or for the current project only:
 npx skills add angusfretwell/skills
 ```
 
+Or as a Claude Code plugin:
+
+```
+/plugin install angusfretwell-skills --marketplace angusfretwell/skills
+```
+
 ## Available skills
 
 ### [`/address-review`](skills/engineering/address-review/SKILL.md)

@@ -1,0 +1,12 @@
+{
+  "name": "angusfretwell-skills",
+  "description": "Skills for shipping branches: polish, review, QA, PRs, merge gating, and prose for humans.",
+  "author": {
+    "name": "Angus Fretwell"
+  },
+  "repository": "https://github.com/angusfretwell/skills",
+  "skills": [
+    "./skills/engineering",
+    "./skills/in-progress"
+  ]
+}
