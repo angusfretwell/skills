@@ -100,6 +100,12 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 
 ## Work in progress
 
+### [`/explainer-video`](skills/in-progress/explainer-video/SKILL.md)
+
+Makes a narrated walkthrough video of a PR, an issue, or a brief, for a sprint review or stakeholders. Once you approve its outline, it records the change's flows and cuts them together with slides in Remotion, with zooms, callouts, and sound effects timed to each step. Narration is on-screen text or a captioned voiceover, from ElevenLabs when it's available, else Kokoro run locally. You review the cut in Remotion Studio before it renders.
+
+Depends on `/record-demo` and the [Remotion skills](https://github.com/remotion-dev/skills).
+
 ### [`/record-demo`](skills/in-progress/record-demo/SKILL.md)
 
 Records a demo video of each flow you name, or of each user-visible flow your branch changes. A sub-agent rehearses every step first, then records the flow at human pace with a visible cursor and no devtools on screen, and logs when each step starts and settles beside the video. Takes are 1440×900 at 1x and 30 fps; pass `--hd` for 2x at 60 fps, or `--gif` to get a GIF of each video too. A calling skill can supply the flows and the frame.
