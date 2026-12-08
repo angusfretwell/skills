@@ -102,7 +102,7 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 
 ### [`/explainer-video`](skills/in-progress/explainer-video/SKILL.md)
 
-Makes a narrated walkthrough video of a PR, an issue, or a brief, for stakeholders or a sprint review. It records the change in the running app and cuts the recordings together with slides, zooming in on the steps that matter. You approve the outline before it records and the cut before it renders. Pass `--elevenlabs` for an ElevenLabs voice in place of the local one, or `--burn-captions` to burn in the captions, which otherwise ship as a subtitle track.
+Makes a narrated walkthrough video of a PR, an issue, or a brief, for stakeholders or a sprint review. It records the change in the running app and cuts the recordings together with slides, zooming in on the steps that matter. A change with nothing to see in the app gets slides alone, such as a diagram, a before and after, or an `/explain-irl` scenario. You approve the outline before it records and the cut before it renders. Pass `--elevenlabs` for an ElevenLabs voice in place of the local one, or `--burn-captions` to burn in the captions, which otherwise ship as a subtitle track.
 
 Depends on `/record-demo` and the [Remotion skills](https://github.com/remotion-dev/skills).
 
