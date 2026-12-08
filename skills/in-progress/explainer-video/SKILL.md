@@ -4,7 +4,7 @@ description: Make an explainer video that walks through a change. Use when asked
 argument-hint: "[PR | issue | brief] [--elevenlabs] [--burn-captions]"
 ---
 
-An **explainer** walks people outside the code, such as stakeholders or a sprint review, through one change. It cuts **takes**, `/record-demo` footage of the change's flows, together with **slides**, as a Remotion composition.
+An **explainer** walks people outside the code, such as stakeholders or a sprint review, through one change. It cuts **slides** together with **takes**, `/record-demo` footage of the flows the change shows in the app, as a Remotion composition.
 
 ## 1. Outline
 
@@ -13,23 +13,32 @@ Read the source: a PR's description, linked issues, and diff; an issue's body, c
 Write the outline:
 
 - **Scenes**, in order: each one's slide or take, and its copy.
-- **Flows** to record: each as its start screen, the steps a person performs, and the payoff screen it ends on.
+- **Flows** to record, one for each part of the change a person can see in the app: each as its start screen, the steps a person performs, and the payoff screen it ends on.
 - **Narration**: each scene's spoken line, for a voiceover per [references/voiceover.md](references/voiceover.md).
 
-The takes carry the explainer, and the slides frame them. Use each slide the source has material for:
+The takes carry the explainer, and the slides frame them. A change with nothing to see in the app, such as a refactor, a performance fix, or an API change, has no flows, and the slides carry it.
+
+The usual slides, each used when the source has material for it:
 
 - **Title card**: the feature's name, the PR or issue reference, and the date.
 - **Context**: why the change exists, from the PR or issue.
 - **Flow intro**: a card before each take, naming what the viewer is about to see.
+- **Scenario**: one invented person followed through the change, before it and after, a beat per slide, from `/explain-irl` run on the change with a path on each side of it. It suits an effect easier to follow than to see, such as a bug fix or a limit lifted.
+- **Illustration**: a part of the change no take can show, as a diagram of what moved, a before and after, or a number the source gives.
+- **Terminal**: a command and its output, captured from a real run, for a change that shows on the command line.
 - **Summary**: what changed, and the next steps.
 
-Write the copy in product terms, what a user can now do rather than which files changed, with one idea per slide.
+Give a scene any other form that explains its idea better.
+
+Write the copy in product terms, what a user can now do or what the change makes faster, safer, or cheaper, rather than which files changed, with one idea per slide.
 
 Show the user the outline and revise it on their notes.
 
 Done when the user has approved the outline.
 
 ## 2. Stage and record
+
+This step runs when the outline has flows; without them, go to step 3.
 
 Launch the app with the project's own skill for running it, else the **run** skill. Stage the demo data the flows need, for the account the takes use, and open each flow's screens: where the app differs from the outline's copy, rewrite the copy to what the app shows.
 
@@ -39,16 +48,18 @@ Done when the operator is shooting, and each flow's screens show the staged data
 
 ## 3. Build the composition
 
-Put the Remotion project in a new directory under the system temp dir. Invoke `/remotion-best-practices`, which routes to the other Remotion skills, and scaffold with `/remotion-create`. Build a 1920×1080 composition at the takes' fps, one sequence per scene, with a placeholder sequence where each take will go.
+Put the Remotion project in a new directory under the system temp dir. Invoke `/remotion-best-practices`, which routes to the other Remotion skills, and scaffold with `/remotion-create`. Build a 1920×1080 composition at the takes' fps, or 30 without takes, one sequence per scene, with a placeholder sequence where each take will go.
 
 - **Look**: take the colours, fonts, and logo from the app: its theme or design tokens, its font imports, its logo asset. When none turn up, go neutral: greys with one accent, one sans-serif font, and no logo.
-- **Elements**: start each piece from an Element where one fits, per `/remotion-elements`, restyled to the look: a title or lower third for a card, a marker or highlight for a callout, a camera over a screen recording for zooms, a caption style when burning captions in. Take Elements from Remotion's own library only, since installing one copies its code into the project.
+- **Elements**: start each piece from an Element where one fits, per `/remotion-elements`, restyled to the look: a title or lower third for a card, a chart for a number, a marker or highlight for a callout, a camera over a screen recording for zooms, a caption style when burning captions in. Take Elements from Remotion's own library only, since installing one copies its code into the project.
 - **Narration**: generate the voiceover and its captions per [references/voiceover.md](references/voiceover.md).
 - **Transitions**: one style throughout.
 
 Done when every slide scene is built, and every take scene has its placeholder.
 
 ## 4. Cut in the takes
+
+Without takes, only **Sound** below applies.
 
 When `/record-demo` returns, watch each take against its scene's copy, and rewrite any line that describes what the take doesn't show.
 
