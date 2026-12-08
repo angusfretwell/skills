@@ -8,13 +8,8 @@ The brief gives you the app's URL; the **frame** every take shares, as a viewpor
 
 Invoke the **agent-browser** skill. Make a run directory under the system temp dir and copy [`scripts/hide-devtools.js`](../scripts/hide-devtools.js) into it. Then drive each flow off the record, in a session launched with `--init-script <run-dir>/hide-devtools.js` and set to the frame.
 
-- **GPU**: read the renderer Chrome paints with:
+On Linux, launch every session and take with `--args "--use-angle=gl-egl,--ignore-gpu-blocklist,--enable-gpu"`, comma-joined with any other `--args`. Headless Chrome there paints on the CPU by default, which can't keep a 2x frame at 60 fps; these flags put it on the GPU when there is one.
 
-  ```bash
-  agent-browser eval "(() => { const gl = document.createElement('canvas').getContext('webgl'); return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) })()"
-  ```
-
-  SwiftShader or llvmpipe means it paints on the CPU, which can't keep a 2x frame at 60 fps. Relaunch with `--args "--use-angle=gl-egl,--ignore-gpu-blocklist,--enable-gpu"` and read it again; when it now names a GPU, launch every session and take with those flags.
 - **Start screen**: screenshot it and look for **devtools**, anything on screen that isn't the product: framework indicators, debug bars, preview toolbars, floating panel toggles, licence nags. Add a selector for each to the copy's list, relaunch, and screenshot again until it's clean.
 - **Auth**: when the flow sits behind a login, load the brief's saved login, or log in and `agent-browser state save <run-dir>/auth.json`. Record login only when login is the flow.
 - **Steps**: find each step's target from the step table below; snapshot `@ref`s don't survive into the take. Note what the page shows once the step has **settled**: a URL, text, or element to `wait` for, found only in the new state. `wait --text` passes at once on text the page already shows elsewhere, such as in a sidebar.
@@ -113,7 +108,7 @@ agent-browser record stop
 { echo '['; paste -sd , "$steps"; echo ']'; } >"$run_dir/new-project.timeline.json"
 ```
 
-Each take runs in a session of its own, because `--args`, `--init-script`, and `--state` apply only at launch. Add the GPU flags to `--args`, comma-separated, when the rehearsal needed them. Set `--force-device-scale-factor` to the frame's DPR: `set viewport` only emulates the DPR inside the page, while the recording captures at the window's real scale, so without the flag the take comes out upscaled and soft. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold. Set `glide`'s `--steps` to the frame's fps × 0.7, one movement per frame of the glide.
+Each take runs in a session of its own, because `--args`, `--init-script`, and `--state` apply only at launch. Set `--force-device-scale-factor` to the frame's DPR: `set viewport` only emulates the DPR inside the page, while the recording captures at the window's real scale, so without the flag the take comes out upscaled and soft. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold. Set `glide`'s `--steps` to the frame's fps × 0.7, one movement per frame of the glide.
 
 The **step timeline**, `<flow-slug>.timeline.json`, lets an editor cut to each step. Every step logs its `action` (click, type, hover, or scroll) and, in seconds from `record start`, `start`, before the cursor moves; `acted`, once the click lands or the last key is typed; and `settled`, once its settle condition holds. Its `box` is the target's bounding box in the viewport's CSS pixels, read before the step acts.
 
@@ -127,9 +122,9 @@ Done when every rehearsed step is in the script as its take command, with its se
 
 ## 3. Shoot
 
-Run the script, then read `<flow-slug>.contact-sheet.png`, saved beside the video. It keeps only frames where much of the screen changed, so a small settle like a toast or a typed value may not appear. Video playing in the page floods it with near-identical frames; check such a take from frames pulled with ffmpeg at each step's `settled` time instead.
+Run the script, then read `<flow-slug>.contact-sheet.png`, saved beside the video. It keeps only frames where much of the screen changed, so a small settle like a toast or a typed value may not appear.
 
-When the script fails or the contact sheet shows a wrong screen, undo what the take created, fix the step, and shoot again from the top. When `record stop` reports that the encoder or contact sheet analyser fell behind, shoot again; when it fails twice, set the flow aside with the error, since the frame is more than this machine can encode.
+When the script fails or the contact sheet shows a wrong screen, undo what the take created, fix the step, and shoot again from the top.
 
 When the brief asks for GIFs, convert the video to a GIF beside it, scaled to the viewport's CSS width:
 
