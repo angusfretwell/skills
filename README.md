@@ -102,12 +102,12 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 
 ### [`/explainer-video`](skills/in-progress/explainer-video/SKILL.md)
 
-Makes a narrated walkthrough video of a PR, an issue, or a brief, for a sprint review or stakeholders. Once you approve its outline, it records the change's flows and cuts them together with slides in Remotion, with zooms, callouts, and sound effects timed to each step. It narrates with a voiceover from Kokoro, run locally, or pass `--elevenlabs` for an ElevenLabs voice. A voiceover's captions ship as a subtitle track viewers can turn on, or pass `--burn-captions` to burn them in. Slides and callouts start from Remotion Elements where one fits. You review the cut in Remotion Studio before it renders.
+Makes a narrated walkthrough video of a PR, an issue, or a brief, for stakeholders or a sprint review. It records the change in the running app and cuts the recordings together with slides, zooming in on the steps that matter. You approve the outline before it records and the cut before it renders. Pass `--elevenlabs` for an ElevenLabs voice in place of the local one, or `--burn-captions` to burn in the captions, which otherwise ship as a subtitle track.
 
 Depends on `/record-demo` and the [Remotion skills](https://github.com/remotion-dev/skills).
 
 ### [`/record-demo`](skills/in-progress/record-demo/SKILL.md)
 
-Records a demo video of each flow you name, or of each user-visible flow your branch changes. A sub-agent rehearses every step first, then records the flow at human pace with a visible cursor and no devtools on screen, and logs when each step starts and settles beside the video. Takes are 1440×900 at 1x and 30 fps; pass `--hd` for 2x at 60 fps, or `--gif` to get a GIF of each video too. A calling skill can supply the flows and the frame.
+Records a demo video of each flow you name, or of each user-visible flow your branch changes, at human pace with a visible cursor and no devtools on screen. Pass `--hd` to record at 2x and 60 fps, or `--gif` to get a GIF of each video too.
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
