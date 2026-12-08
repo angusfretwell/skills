@@ -51,7 +51,7 @@ Done when the user has approved the outline.
 
 Launch the app with the project's own skill for running it, else the **run** skill. Stage the demo data the flows need, for the account the takes use, and open each flow's screens: where the app differs from the outline's copy, rewrite the copy to what the app shows.
 
-Invoke `/record-demo` with the flows; the frame, a 1600×900 viewport at 2x and 60 fps; and what you know of the stage: the saved login, a command that resets the demo data, the targets you found. Have its camera operator shoot in the background while you build.
+Invoke `/record-demo` with the flows; the frame, a 1440×810 viewport at 2x and 60 fps; and what you know of the stage: the saved login, a command that resets the demo data, the targets you found. Have its camera operator shoot in the background while you build.
 
 Done when the operator is shooting, and each flow's screens show the staged data as the outline describes.
 
@@ -67,7 +67,7 @@ Done when every slide scene is built, and every take scene has its placeholder.
 
 When `/record-demo` returns, watch each take against its scene's copy, and rewrite any line that describes what the take doesn't show.
 
-Place everything over a take from its **step timeline**, `<flow>.timeline.json` beside the video. Each step gives its `action` and, in seconds from the take's first frame, `start` (the cursor sets off), `acted` (the click lands or the last key is typed), and `settled` (the page has responded), plus the target's `box` in CSS pixels. A 1600×900 take at 2x is 3200×1800 and scales by 0.6 to fill the canvas, so a box maps to canvas pixels as `box × 1.2`, and a zoom stays sharp up to about 1.6x.
+Place everything over a take from its **step timeline**, `<flow>.timeline.json` beside the video. Each step gives its `action` and, in seconds from the take's first frame, `start` (the cursor sets off), `acted` (the click lands or the last key is typed), and `settled` (the page has responded), plus the target's `box` in CSS pixels. A 1440×810 take at 2x is 2880×1620 and scales by 2/3 to fill the canvas, so a box maps to canvas pixels as `box × 4/3`, and a zoom stays sharp up to 1.5x.
 
 - **Zoom** onto a step's box from `start`, hold through `settled`, and ease back out before the next step.
 - **Highlight** a box from `acted` to `settled`. A callout on something other than a step's target, such as the payoff, takes its box from a frame of the take.
