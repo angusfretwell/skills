@@ -4,7 +4,7 @@ A voiceover speaks one line per scene, with the words burned in as captions.
 
 ## Provider
 
-Use the first one available:
+Use the first one available, or go straight to Kokoro for `--voiceover=local`:
 
 1. **ElevenLabs connector**: an MCP server with ElevenLabs speech-generation and voice-search tools. Follow its own voiceover guide when it offers one. Its generations spend the user's credits, so when it can price a run, give the cost for the whole script in the outline.
 2. **ElevenLabs API**: `ELEVENLABS_API_KEY` in the environment. List voices with `GET https://api.elevenlabs.io/v1/voices`, then send each line as `POST https://api.elevenlabs.io/v1/text-to-speech/<voice_id>` with an `xi-api-key` header and a `{"text": "..."}` body; the response is MP3 audio.

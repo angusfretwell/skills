@@ -1,7 +1,7 @@
 ---
 name: explainer-video
 description: Make a narrated walkthrough video of a change, cutting demo footage together with slides in Remotion. Use when asked for an explainer or walkthrough video of a PR, an issue, or a feature.
-argument-hint: "[PR | issue | brief]"
+argument-hint: "[PR | issue | brief] [--voiceover[=local]]"
 ---
 
 An **explainer** walks people outside the code, such as stakeholders or a sprint review, through one change. It cuts **takes**, `/record-demo` footage of the change's flows, together with **slides**, as a Remotion composition. Every step runs in this session; `/record-demo` dispatches its own camera operator.
@@ -35,7 +35,7 @@ Write the outline:
 
 - **Scenes**, in order: each one's slide or take, and its copy.
 - **Flows** to record: each as its start screen, the steps a person performs, and the payoff screen it ends on.
-- **Narration**: on-screen text only, or a voiceover with captions burned in. Take what the brief asks for, else propose one. For a voiceover, pick its provider per [references/voiceover.md](references/voiceover.md) and give each scene its spoken line.
+- **Narration**: on-screen text, or, with `--voiceover`, a voiceover with captions burned in. For a voiceover, pick its provider per [references/voiceover.md](references/voiceover.md) and give each scene its spoken line.
 
 Show the user the outline and revise it on their notes.
 

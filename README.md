@@ -102,7 +102,7 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 
 ### [`/explainer-video`](skills/in-progress/explainer-video/SKILL.md)
 
-Makes a narrated walkthrough video of a PR, an issue, or a brief, for a sprint review or stakeholders. Once you approve its outline, it records the change's flows and cuts them together with slides in Remotion, with zooms, callouts, and sound effects timed to each step. Narration is on-screen text or a captioned voiceover, from ElevenLabs when it's available, else Kokoro run locally. You review the cut in Remotion Studio before it renders.
+Makes a narrated walkthrough video of a PR, an issue, or a brief, for a sprint review or stakeholders. Once you approve its outline, it records the change's flows and cuts them together with slides in Remotion, with zooms, callouts, and sound effects timed to each step. Narration is on-screen text, or pass `--voiceover` for a captioned voiceover from ElevenLabs when it's available, else Kokoro run locally; `--voiceover=local` forces Kokoro. You review the cut in Remotion Studio before it renders.
 
 Depends on `/record-demo` and the [Remotion skills](https://github.com/remotion-dev/skills).
 
