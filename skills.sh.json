@@ -15,8 +15,10 @@
         "merge-risk",
         "open-pr",
         "polish",
+        "review-pr",
         "ship-it",
         "tidy",
+        "tldr",
         "unblock-pr",
         "work-on"
       ]
@@ -25,9 +27,7 @@
       "title": "Work in progress",
       "description": "Skills I'm still working on.",
       "skills": [
-        "review-pr",
-        "record-demo",
-        "tldr"
+        "record-demo"
       ]
     }
   ]
