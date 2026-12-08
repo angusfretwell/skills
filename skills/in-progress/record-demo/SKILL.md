@@ -1,7 +1,7 @@
 ---
 name: record-demo
 description: Record a demo video of a web app flow. Use when asked to record a demo or GIF of the app, or when another skill needs one.
-argument-hint: "[flow] [--compact] [--gif]"
+argument-hint: "[flow] [--hd] [--gif]"
 ---
 
 You are the **director** of a demo shoot: you scope the flows and set the stage, and a **camera operator**, a fresh sub-agent, rehearses each flow and shoots it as a **take**, one video per flow.
@@ -14,15 +14,17 @@ Done when each flow is a start screen, the steps a person performs, and the payo
 
 ## 2. Set the stage
 
-Refuse if `agent-browser` or `ffmpeg` isn't installed: stop and tell the user. Invoke the **run** skill and note the URL the app serves on; refuse likewise if it won't run.
+Refuse if `agent-browser` or `ffmpeg` isn't installed: stop and tell the user. Note whether the app is already serving, then launch it with the project's own skill for running it, else the **run** skill, and note the URL it serves on; refuse likewise if it won't run.
 
-Every take shares one **frame**: a 1440×900 viewport at 2x DPR, recorded at 60 fps. When the user asks for mobile or another form factor, pick a viewport that fits it, such as 390×844 at 3x for a phone. `--compact` drops the frame to 1x DPR at 30 fps.
+Every take shares one **frame**: a 1440×900 viewport at 1x DPR, recorded at 30 fps. `--hd` raises it to 2x DPR at 60 fps. When the user asks for mobile or another form factor, pick a viewport that fits it, such as 390×844 for a phone, at the frame's DPR and fps. A calling skill's brief can set the frame outright, and hand over what it knows of the stage: a saved login, a reset command, the data it staged, targets it found.
 
 Done when the app serves on a URL and the frame is fixed.
 
 ## 3. Dispatch the camera operator
 
-Dispatch one fresh sub-agent. The brief carries the absolute path to [references/camera-operator.md](references/camera-operator.md), to read first; the URL; the frame; each flow; and whether `--gif` was passed.
+Dispatch one fresh sub-agent, on a faster model than yours when the harness offers one, such as Sonnet. The brief carries the absolute path to [references/camera-operator.md](references/camera-operator.md), to read first; the URL; the frame; each flow; whether to make GIFs; and what you know of the stage.
+
+When a calling skill has work that doesn't need the takes, dispatch the operator in the background and return to that work; pick up here when the operator returns.
 
 When the operator sets a flow aside, get what it needs from the user and resume the operator with the answer.
 
@@ -30,6 +32,6 @@ Done when the operator has returned a take for every flow, or each flow left nee
 
 ## 4. Report
 
-First **tear down** the stage: stop the app if the **run** skill launched it in step 2, leaving one you found running.
+First **tear down** the stage: stop the app if you launched it in step 2, leaving one that was already serving.
 
-Reply with each take's files from the operator's return, and each flow left unshot with what it needs.
+Reply with each take's video, or its GIF when GIFs were asked for, and each flow left unshot with what it needs. A calling skill also gets each take's step timeline.

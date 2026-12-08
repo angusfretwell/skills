@@ -100,8 +100,14 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 
 ## Work in progress
 
+### [`/explainer-video`](skills/in-progress/explainer-video/SKILL.md)
+
+Makes a narrated walkthrough video of a PR, an issue, or a brief, for stakeholders or a sprint review. It records the change in the running app and cuts the recordings together with slides, zooming in on the steps that matter. You approve the outline before it records and the cut before it renders. Pass `--elevenlabs` for an ElevenLabs voice in place of the local one, or `--burn-captions` to burn in the captions, which otherwise ship as a subtitle track.
+
+Depends on `/record-demo` and the [Remotion skills](https://github.com/remotion-dev/skills).
+
 ### [`/record-demo`](skills/in-progress/record-demo/SKILL.md)
 
-Records a demo video of each flow you name, or of each user-visible flow your branch changes. A sub-agent rehearses every step first, then records the flow at human pace with a visible cursor and no devtools on screen. Pass `--gif` to get a GIF of each video too, or `--compact` for smaller files.
+Records a demo video of each flow you name, or of each user-visible flow your branch changes, at human pace with a visible cursor and no devtools on screen. Pass `--hd` to record at 2x and 60 fps, or `--gif` to get a GIF of each video too.
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
