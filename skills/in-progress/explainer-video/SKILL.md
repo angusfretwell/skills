@@ -84,6 +84,6 @@ Done when the user approves the cut.
 
 ## 6. Render
 
-Render the composition per `/remotion-render`; the user's approval in step 5 is the explicit request it asks for. With a voiceover, add its captions per [references/voiceover.md](references/voiceover.md).
+Render the composition per `/remotion-render`; the user's approval in step 5 is the explicit request it asks for. On Linux, pass `--gl=angle-egl`: Remotion's Chrome paints on the CPU there by default, and this puts it on the GPU when there is one. With a voiceover, add its captions per [references/voiceover.md](references/voiceover.md).
 
 Reply with the video's absolute path, duration, and size, and the Remotion project's path for later edits. The user can attach the video to the PR or issue with `/attach-media`.
