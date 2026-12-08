@@ -57,7 +57,7 @@ Done when the operator is shooting, and each flow's screens show the staged data
 
 ## 3. Build the frame
 
-Put the Remotion project somewhere durable outside the app's working tree, since the user edits it later. Invoke `/remotion-best-practices`, which routes to the other Remotion skills, and scaffold with `/remotion-create`. Build a 1920×1080 composition at the takes' fps, one sequence per scene, in the look, with a placeholder sequence where each take will go.
+Put the Remotion project in a new directory under the system temp dir. Invoke `/remotion-best-practices`, which routes to the other Remotion skills, and scaffold with `/remotion-create`. Build a 1920×1080 composition at the takes' fps, one sequence per scene, in the look, with a placeholder sequence where each take will go.
 
 With a voiceover, generate it per [references/voiceover.md](references/voiceover.md). With on-screen text, the copy sits on the slides and as short captions over the takes.
 
