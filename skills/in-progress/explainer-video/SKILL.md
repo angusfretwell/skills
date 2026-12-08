@@ -1,7 +1,7 @@
 ---
 name: explainer-video
 description: Make a narrated walkthrough video of a change, cutting demo footage together with slides in Remotion. Use when asked for an explainer or walkthrough video of a PR, an issue, or a feature.
-argument-hint: "[PR | issue | brief] [--voiceover[=local]] [--burn-captions]"
+argument-hint: "[PR | issue | brief] [--elevenlabs] [--burn-captions]"
 ---
 
 An **explainer** walks people outside the code, such as stakeholders or a sprint review, through one change. It cuts **takes**, `/record-demo` footage of the change's flows, together with **slides**, as a Remotion composition. Every step runs in this session; `/record-demo` dispatches its own camera operator.
@@ -41,7 +41,7 @@ Write the outline:
 
 - **Scenes**, in order: each one's slide or take, and its copy.
 - **Flows** to record: each as its start screen, the steps a person performs, and the payoff screen it ends on.
-- **Narration**: on-screen text, or, with `--voiceover`, a voiceover with captions. For a voiceover, pick its provider per [references/voiceover.md](references/voiceover.md) and give each scene its spoken line.
+- **Narration**: a voiceover with captions, from Kokoro, or from ElevenLabs with `--elevenlabs`. Pick its provider per [references/voiceover.md](references/voiceover.md) and give each scene its spoken line.
 
 Show the user the outline and revise it on their notes.
 
@@ -59,7 +59,7 @@ Done when the operator is shooting, and each flow's screens show the staged data
 
 Put the Remotion project in a new directory under the system temp dir. Invoke `/remotion-best-practices`, which routes to the other Remotion skills, and scaffold with `/remotion-create`. Build a 1920×1080 composition at the takes' fps, one sequence per scene, in the look, with a placeholder sequence where each take will go.
 
-With a voiceover, generate it per [references/voiceover.md](references/voiceover.md). With on-screen text, the copy sits on the slides and as short captions over the takes.
+Generate the voiceover per [references/voiceover.md](references/voiceover.md). When it falls back to on-screen text, the copy sits on the slides and as short captions over the takes.
 
 Done when every slide scene is built, and every take scene has its placeholder.
 

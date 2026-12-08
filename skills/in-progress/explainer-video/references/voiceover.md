@@ -4,10 +4,9 @@ A voiceover speaks one line per scene, with its words as captions.
 
 ## Provider
 
-Use the first one available, or go straight to Kokoro for `--voiceover=local`:
+Use Kokoro unless `--elevenlabs` asks for ElevenLabs. When the ElevenLabs connector isn't available, use Kokoro and tell the user why.
 
-1. **ElevenLabs connector**: an MCP server with ElevenLabs speech-generation and voice-search tools. Follow its own voiceover guide when it offers one, except that you pick each line's take yourself and the user can swap any at review. It makes two takes per line by default and its generations spend the user's credits, so when it can price a run, give the cost of every take of the whole script in the outline. Its run status gives each take's audio URL and word timings: download the audio, and keep the timings for the captions. A free plan caps generations per minute, so generate a few lines at a time, and after a refusal wait a minute before the rest.
-2. **Kokoro**, run locally in Node with `kokoro-js`. Its first run downloads an 89 MB model. Point the cache of transformers.js, which `kokoro-js` installs, at a folder outside the project, so later projects reuse the model; `kokoro-js`'s own `env` export has no cache setting.
+- **Kokoro**, the default, run locally in Node with `kokoro-js`. Its first run downloads an 89 MB model. Point the cache of transformers.js, which `kokoro-js` installs, at a folder outside the project, so later projects reuse the model; `kokoro-js`'s own `env` export has no cache setting.
 
    ```js
    import { homedir } from "node:os";
@@ -27,7 +26,9 @@ Use the first one available, or go straight to Kokoro for `--voiceover=local`:
 
    `tts.list_voices()` lists the voices.
 
-When none works, narrate with on-screen text and tell the user why the voiceover fell back.
+- **ElevenLabs connector**, with `--elevenlabs`: an MCP server with ElevenLabs speech-generation and voice-search tools. Follow its own voiceover guide when it offers one, except that you pick each line's take yourself and the user can swap any at review. It makes two takes per line by default and its generations spend the user's credits, so when it can price a run, give the cost of every take of the whole script in the outline. Its run status gives each take's audio URL and word timings: download the audio, and keep the timings for the captions. A free plan caps generations per minute, so generate a few lines at a time, and after a refusal wait a minute before the rest.
+
+When Kokoro won't run, narrate with on-screen text and tell the user why the voiceover fell back.
 
 ## Script
 
@@ -35,7 +36,7 @@ Write each line to be heard: short sentences, contractions, and every abbreviati
 
 ## Audio
 
-Generate one file per scene's line into the project's `public/` folder. When a provider gives no way to get the audio file, move to the next one.
+Generate one file per scene's line into the project's `public/` folder. When ElevenLabs gives no way to get the audio file, use Kokoro.
 
 Each scene lasts as long as its line plus a short tail. Measure the files per the `remotion-multimedia` skill. When a line over a take runs past its footage, shorten the line or hold the take's last frame.
 
