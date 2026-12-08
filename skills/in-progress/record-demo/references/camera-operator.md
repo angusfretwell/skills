@@ -37,6 +37,7 @@ export AGENT_BROWSER_SESSION=record-demo-$$
 trap 'agent-browser close >/dev/null' EXIT
 run_dir=/tmp/record-demo.x1y2z3
 out=$run_dir/new-project.mp4
+steps=$run_dir/new-project.steps
 
 type_slowly() {
   local text=$1
@@ -53,27 +54,52 @@ scroll_down() {
   done
 }
 
-agent-browser --args "--force-device-scale-factor=2" --init-script "$run_dir/hide-devtools.js" --state "$run_dir/auth.json" open http://localhost:3000/projects
-agent-browser set viewport 1440 900 2
+clock() { perl -MTime::HiRes=time -e 'printf "%.3f", time - ($ARGV[0] // 0)' "$@"; }
+
+box() {
+  agent-browser get box "$1" |
+    awk '/^(x|y|width|height):/ { sub(":", "", $1); printf "%s\"%s\": %s", n++ ? ", " : "{", $1, $2 } END { print "}" }'
+}
+
+log_step() {
+  printf '{"step": "%s", "start": %s, "acted": %s, "settled": %s, "box": %s}\n' \
+    "$1" "$2" "$3" "$(clock "$t0")" "$4" >>"$steps"
+}
+
+agent-browser --args "--force-device-scale-factor=1" --init-script "$run_dir/hide-devtools.js" --state "$run_dir/auth.json" open http://localhost:3000/projects
+agent-browser set viewport 1440 900 1
 agent-browser wait --load networkidle
 
-agent-browser record start "$out" --fps 60 --cursor --contact-sheet
+: >"$steps"
+agent-browser record start "$out" --fps 30 --cursor --contact-sheet
+t0=$(clock)
 agent-browser mouse move 720 450
 agent-browser wait 1500
 
-agent-browser click "xpath=//button[normalize-space()='New project']" --human
+target="xpath=//button[normalize-space()='New project']"
+target_box=$(box "$target") start=$(clock "$t0")
+agent-browser click "$target" --human
+acted=$(clock "$t0")
 agent-browser wait --text 'Project name'
+log_step 'Open the new project form' "$start" "$acted" "$target_box"
 agent-browser wait 800
 
-agent-browser click '#project-name' --human
+target='#project-name'
+target_box=$(box "$target") start=$(clock "$t0")
+agent-browser click "$target" --human
 type_slowly 'Launch plan'
+acted=$(clock "$t0")
+log_step 'Name the project' "$start" "$acted" "$target_box"
 agent-browser wait 800
 
 agent-browser wait 2000
 agent-browser record stop
+{ echo '['; paste -sd , "$steps"; echo ']'; } >"$run_dir/new-project.timeline.json"
 ```
 
 Each take runs in a session of its own, because `--args`, `--init-script`, and `--state` apply only at launch. Set `--force-device-scale-factor` to the frame's DPR: `set viewport` only emulates the DPR inside the page, while the recording captures at the window's real scale, so without the flag the take comes out upscaled and soft. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold.
+
+The **step timeline**, `<flow-slug>.timeline.json`, lets an editor cut to each step. Every step logs, in seconds from `record start`: `start`, before the cursor moves; `acted`, once the click lands or the last key is typed; and `settled`, once its settle condition holds. Its `box` is the target's bounding box in the viewport's CSS pixels, read before the step acts.
 
 Pacing:
 
@@ -81,7 +107,7 @@ Pacing:
 - After each step, wait for its settle condition, then dwell 800 ms.
 - Hold the payoff screen 2 s.
 
-Done when every rehearsed step is in the script as its take command, with its settle condition and dwell.
+Done when every rehearsed step is in the script as its take command, with its settle condition, its timeline entry, and its dwell.
 
 ## 3. Shoot
 
@@ -93,8 +119,8 @@ When the brief asks for GIFs, convert the video to a GIF beside it, scaled to th
 ffmpeg -i new-project.mp4 -vf "fps=15,scale=1440:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" new-project.gif
 ```
 
-Done when every rehearsed flow has a take: its script exits 0, its contact sheet shows only screens the rehearsal saw and ends on the payoff screen, with no devtools, and its GIF exists when the brief asked for one.
+Done when every rehearsed flow has a take: its script exits 0, its timeline holds an entry per step, its contact sheet shows only screens the rehearsal saw and ends on the payoff screen, with no devtools, and its GIF exists when the brief asked for one.
 
 ## Return
 
-For each take: the video's absolute path, duration, and size; the GIF's absolute path and size, when GIFs were asked for; and the contact sheet's absolute path. For each flow set aside: what it needs, and what you tried.
+For each take: the video's absolute path, duration, and size; the step timeline's absolute path; the GIF's absolute path and size, when GIFs were asked for; and the contact sheet's absolute path. For each flow set aside: what it needs, and what you tried.

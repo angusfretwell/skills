@@ -102,6 +102,6 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 
 ### [`/record-demo`](skills/in-progress/record-demo/SKILL.md)
 
-Records a demo video of each flow you name, or of each user-visible flow your branch changes. A sub-agent rehearses every step first, then records the flow at human pace with a visible cursor and no devtools on screen. Pass `--gif` to get a GIF of each video too, or `--compact` for smaller files.
+Records a demo video of each flow you name, or of each user-visible flow your branch changes. A sub-agent rehearses every step first, then records the flow at human pace with a visible cursor and no devtools on screen, and logs when each step starts and settles beside the video. Takes are 1440×900 at 1x and 30 fps; pass `--hd` for 2x at 60 fps, or `--gif` to get a GIF of each video too. A calling skill can supply the flows and the frame.
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
