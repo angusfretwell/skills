@@ -20,10 +20,6 @@ npx skills add angusfretwell/skills
 
 ## Available skills
 
-### [`/address-review`](skills/engineering/address-review/SKILL.md)
-
-Triages review findings with you, then fixes them in parallel, files the deferrals, and reports what it did.
-
 ### [`/attach-media`](skills/engineering/attach-media/SKILL.md)
 
 Attaches screenshots and recordings to GitHub issues, PRs, and comments with `gh --attach`.
@@ -78,10 +74,6 @@ Depends on `/merge-risk` and `/humanize`.
 
 Cleans up a branch's changes: removes AI slop, such as needless comments and defensive code, and spaces the code out so it reads easily.
 
-### [`/to-artifact`](skills/engineering/to-artifact/SKILL.md)
-
-Publishes a report, brief, plan, comparison, or dashboard as an Artifact in the house style.
-
 ### [`/unblock-pr`](skills/engineering/unblock-pr/SKILL.md)
 
 Gets an open PR's checks passing: reruns transient failures, fixes real ones, and merges the base to resolve conflicts, stopping after three pushes. Pass `--cap` to change the limit. A calling skill can supply its own way to wait and to ask a human.
@@ -107,10 +99,6 @@ Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/ag
 Reviews a PR with you: runs code review, standards and spec review, and browser QA, sorts the findings into blockers, questions, nits, and drops for you to adjust, then posts the review on GitHub, either submitted in the recommended mode or pending for you to submit.
 
 Depends on [`/mattpocock-skills:code-review`](https://github.com/mattpocock/skills), `/browser-qa`, and `/humanize`. Comment shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).
-
-### [`/status-report`](skills/in-progress/status-report/SKILL.md)
-
-Reports what your session still has in flight: open PRs with their checks and reviews, running agents and workflows, active watches, and what's waiting on you.
 
 ### [`/tldr`](skills/in-progress/tldr/SKILL.md)
 
