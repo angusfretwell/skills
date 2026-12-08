@@ -8,7 +8,7 @@ You are the **director** of a demo shoot: you scope the flows and set the stage,
 
 ## 1. Scope the flows
 
-Take the flows from the first source that has any: what the invocation, or a calling skill's brief, describes; the user-visible flows the current branch changes against its base; else ask.
+Take the flows from the first source that has any: what the invocation describes; the user-visible flows the current branch changes against its base; else ask.
 
 Done when each flow is a start screen, the steps a person performs, and the payoff screen it ends on.
 

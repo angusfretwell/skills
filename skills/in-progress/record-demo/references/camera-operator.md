@@ -24,7 +24,7 @@ On Linux, launch every session and take with `--args "--use-angle=gl-egl,--ignor
 | Hover  | the element's selector                              | `glide "$target_box"`                                     |
 | Scroll | a notch count, 120 px each                          | `scroll_down <notches>`                                   |
 
-`glide` moves the cursor along a human curve to the centre of the target's box in 700 ms, and `click` then lands where the cursor already is. `click --human` has no set duration, so on a busy page its glide stretches to seconds. `find`, `hover`, and `dblclick` jump the cursor. Bring a target outside the viewport in with a scroll step before its box is read. The wheel scrolls whatever sits under the cursor, so hover a panel before scrolling inside it.
+`glide` moves the cursor along a human curve to the centre of the target's box in 700 ms, one movement per frame, and `click` then lands where the cursor already is. `click --human` has no set duration, so on a busy page its glide stretches to seconds. `find`, `hover`, and `dblclick` jump the cursor. Bring a target outside the viewport in with a scroll step before its box is read. The wheel scrolls whatever sits under the cursor, so hover a panel before scrolling inside it.
 
 Done when every flow is set aside or rehearsed: each step has its target from the step table and a settle condition that worked, and the start screen shows no devtools. Then **tear down** the rehearsal: close every session it launched with `agent-browser --session <name> close`.
 
@@ -40,6 +40,7 @@ export AGENT_BROWSER_SESSION=record-demo-$$
 trap 'agent-browser close >/dev/null' EXIT
 run_dir=/tmp/record-demo.x1y2z3
 out=$run_dir/new-project.mp4
+fps=30
 steps=$run_dir/new-project.steps
 
 type_slowly() {
@@ -67,7 +68,7 @@ box() {
 glide() {
   local x y
   read -r x y < <(awk -F '[{}:, "]+' '{ printf "%d %d\n", $3 + $7 / 2, $5 + $9 / 2 }' <<<"$1")
-  agent-browser mouse move "$x" "$y" --human --duration 700 --steps 21
+  agent-browser mouse move "$x" "$y" --human --duration 700 --steps $((fps * 7 / 10))
 }
 
 log_step() {
@@ -80,7 +81,7 @@ agent-browser set viewport 1440 900 1
 agent-browser wait --load networkidle
 
 : >"$steps"
-agent-browser record start "$out" --fps 30 --cursor --contact-sheet
+agent-browser record start "$out" --fps "$fps" --cursor --contact-sheet
 t0=$(clock)
 agent-browser mouse move 720 450
 agent-browser wait 1500
@@ -108,9 +109,9 @@ agent-browser record stop
 { echo '['; paste -sd , "$steps"; echo ']'; } >"$run_dir/new-project.timeline.json"
 ```
 
-Each take runs in a session of its own, because `--args`, `--init-script`, and `--state` apply only at launch. Set `--force-device-scale-factor` to the frame's DPR: `set viewport` only emulates the DPR inside the page, while the recording captures at the window's real scale, so without the flag the take comes out upscaled and soft. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold. Set `glide`'s `--steps` to the frame's fps × 0.7, one movement per frame of the glide.
+Each take runs in a session of its own, because `--args`, `--init-script`, and `--state` apply only at launch. Set `--force-device-scale-factor` to the frame's DPR: `set viewport` only emulates the DPR inside the page, while the recording captures at the window's real scale, so without the flag the take comes out upscaled and soft. The cursor overlay draws nothing until the recording's first pointer event, so `mouse move` to the viewport's centre parks it there for the opening hold.
 
-The **step timeline**, `<flow-slug>.timeline.json`, lets an editor cut to each step. Every step logs its `action` (click, type, hover, or scroll) and, in seconds from `record start`, `start`, before the cursor moves; `acted`, once the click lands or the last key is typed; and `settled`, once its settle condition holds. Its `box` is the target's bounding box in the viewport's CSS pixels, read before the step acts.
+The **step timeline**, `<flow-slug>.timeline.json`, lets an editor cut to each step. Every step logs its `action` (click, type, hover, or scroll) and, in seconds from `record start`, `start`, before the cursor moves; `acted`, once the click lands, the last key is typed, the cursor arrives, or the scroll ends; and `settled`, once its settle condition holds. Its `box` is the target's bounding box in the viewport's CSS pixels, read before the step acts, or `null` for a scroll.
 
 Pacing:
 
