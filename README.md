@@ -20,10 +20,6 @@ npx skills add angusfretwell/skills
 
 ## Available skills
 
-### [`/address-review`](skills/engineering/address-review/SKILL.md)
-
-Triages review findings with you, then fixes them in parallel, files the deferrals, and reports what it did.
-
 ### [`/attach-media`](skills/engineering/attach-media/SKILL.md)
 
 Attaches screenshots and recordings to GitHub issues, PRs, and comments with `gh --attach`.
@@ -68,6 +64,12 @@ Reviews, QAs, and fixes a branch in rounds of parallel sub-agents until a round 
 
 Depends on [`/mattpocock-skills:code-review`](https://github.com/mattpocock/skills), `/browser-qa`, `/commit`, `/humanize`, `/merge-risk`, and `/tidy`.
 
+### [`/review-pr`](skills/engineering/review-pr/SKILL.md)
+
+Reviews a PR with you: runs code review, standards and spec review, and browser QA, sorts the findings into blockers, questions, nits, and drops for you to adjust, then posts the review on GitHub, either submitted in the recommended mode or pending for you to submit.
+
+Depends on [`/mattpocock-skills:code-review`](https://github.com/mattpocock/skills), `/browser-qa`, and `/humanize`. Comment shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).
+
 ### [`/ship-it`](skills/engineering/ship-it/SKILL.md)
 
 Merges a PR without human review when a fresh judge sub-agent, reading a `/merge-risk` report, rules out each of three reasons to hold it: an unmet precondition, a one-way door the spec never agreed to, and a high-stakes change with no evidence it works. Pass `--dry-run` to get the verdict without merging, or `--comment` to post it on the PR.
@@ -78,9 +80,11 @@ Depends on `/merge-risk` and `/humanize`.
 
 Cleans up a branch's changes: removes AI slop, such as needless comments and defensive code, and spaces the code out so it reads easily.
 
-### [`/to-artifact`](skills/engineering/to-artifact/SKILL.md)
+### [`/tldr`](skills/engineering/tldr/SKILL.md)
 
-Publishes a report, brief, plan, comparison, or dashboard as an Artifact in the house style.
+Rewrites a verbose explanation as its bottom line, followed only by the facts you would decide or act differently without. Pass `--technical` for a reader in the code, who gets identifiers and a code sketch where one fits, or `--non-technical` for a reader of the product, who gets consequences in product terms.
+
+Depends on `/humanize`. Shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).
 
 ### [`/unblock-pr`](skills/engineering/unblock-pr/SKILL.md)
 
@@ -101,19 +105,3 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/open-pr`, and [`/mattpocock-s
 Records a demo video of each flow you name, or of each user-visible flow your branch changes. A sub-agent rehearses every step first, then records the flow at human pace with a visible cursor and no devtools on screen. Pass `--gif` to get a GIF of each video too, or `--compact` for smaller files.
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
-
-### [`/review-pr`](skills/in-progress/review-pr/SKILL.md)
-
-Reviews a PR with you: runs code review, standards and spec review, and browser QA, sorts the findings into blockers, questions, nits, and drops for you to adjust, then posts the review on GitHub, either submitted in the recommended mode or pending for you to submit.
-
-Depends on [`/mattpocock-skills:code-review`](https://github.com/mattpocock/skills), `/browser-qa`, and `/humanize`. Comment shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).
-
-### [`/status-report`](skills/in-progress/status-report/SKILL.md)
-
-Reports what your session still has in flight: open PRs with their checks and reviews, running agents and workflows, active watches, and what's waiting on you.
-
-### [`/tldr`](skills/in-progress/tldr/SKILL.md)
-
-Rewrites a verbose explanation as its bottom line, followed only by the facts you would decide or act differently without. Pass `--technical` for a reader in the code, who gets identifiers and a code sketch where one fits, or `--non-technical` for a reader of the product, who gets consequences in product terms.
-
-Depends on `/humanize`. Shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).

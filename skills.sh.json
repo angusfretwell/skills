@@ -6,7 +6,6 @@
       "title": "Engineering",
       "description": "Skills for software engineering.",
       "skills": [
-        "address-review",
         "attach-media",
         "browser-qa",
         "commit",
@@ -16,9 +15,10 @@
         "merge-risk",
         "open-pr",
         "polish",
+        "review-pr",
         "ship-it",
         "tidy",
-        "to-artifact",
+        "tldr",
         "unblock-pr",
         "work-on"
       ]
@@ -27,10 +27,7 @@
       "title": "Work in progress",
       "description": "Skills I'm still working on.",
       "skills": [
-        "review-pr",
-        "status-report",
-        "record-demo",
-        "tldr"
+        "record-demo"
       ]
     }
   ]
