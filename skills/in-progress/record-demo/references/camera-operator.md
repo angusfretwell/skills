@@ -141,4 +141,4 @@ Done when every rehearsed flow has a take: its script exits 0, its timeline hold
 
 ## Return
 
-For each take: the video's absolute path, duration, and size; the step timeline's absolute path; the GIF's absolute path and size, when GIFs were asked for; and the contact sheet's absolute path. Say whether Chrome painted on a GPU. For each flow set aside: what it needs, and what you tried.
+For each take: the absolute paths of its video, its step timeline, and its GIF when GIFs were asked for. For each flow set aside: what it needs, and what you tried.

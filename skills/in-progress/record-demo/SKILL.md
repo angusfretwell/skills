@@ -34,4 +34,4 @@ Done when the operator has returned a take for every flow, or each flow left nee
 
 First **tear down** the stage: stop the app if you launched it in step 2, leaving one that was already serving.
 
-Reply with each take's files and step timeline from the operator's return, and each flow left unshot with what it needs.
+Reply with each take's video, or its GIF when GIFs were asked for, and each flow left unshot with what it needs. A calling skill also gets each take's step timeline.
