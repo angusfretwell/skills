@@ -8,10 +8,15 @@ Use the first one available, or go straight to Kokoro for `--voiceover=local`:
 
 1. **ElevenLabs connector**: an MCP server with ElevenLabs speech-generation and voice-search tools. Follow its own voiceover guide when it offers one. Its generations spend the user's credits, so when it can price a run, give the cost for the whole script in the outline.
 2. **ElevenLabs API**: `ELEVENLABS_API_KEY` in the environment. List voices with `GET https://api.elevenlabs.io/v1/voices`, then send each line as `POST https://api.elevenlabs.io/v1/text-to-speech/<voice_id>` with an `xi-api-key` header and a `{"text": "..."}` body; the response is MP3 audio.
-3. **Kokoro**, run locally in Node with `kokoro-js`. It downloads its model on the first run.
+3. **Kokoro**, run locally in Node with `kokoro-js`. Its first run downloads an 89 MB model. Point the cache of transformers.js, which `kokoro-js` installs, at a folder outside the project, so later projects reuse the model; `kokoro-js`'s own `env` export has no cache setting.
 
    ```js
+   import { homedir } from "node:os";
+   import { join } from "node:path";
+   import { env } from "@huggingface/transformers";
    import { KokoroTTS } from "kokoro-js";
+
+   env.cacheDir = join(homedir(), ".cache", "kokoro-js");
 
    const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
      dtype: "q8",
