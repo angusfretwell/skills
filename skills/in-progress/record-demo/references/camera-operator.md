@@ -129,7 +129,7 @@ Done when every rehearsed step is in the script as its take command, with its se
 
 Run the script, then read `<flow-slug>.contact-sheet.png`, saved beside the video. It keeps only frames where much of the screen changed, so a small settle like a toast or a typed value may not appear. Video playing in the page floods it with near-identical frames; check such a take from frames pulled with ffmpeg at each step's `settled` time instead.
 
-Then read each click and hover step's glide in the timeline, `acted` minus `start`. Past 1.5 s, the browser fell behind the recording and the cursor stutters: shoot again, and when it happens twice, keep the take and name its slow steps in the return. When the script fails or the contact sheet shows a wrong screen, undo what the take created, fix the step, and shoot again from the top. When `record stop` reports that the encoder or contact sheet analyser fell behind, shoot again; when it fails twice, set the flow aside with the error, since the frame is more than this machine can encode.
+When the script fails or the contact sheet shows a wrong screen, undo what the take created, fix the step, and shoot again from the top. When `record stop` reports that the encoder or contact sheet analyser fell behind, shoot again; when it fails twice, set the flow aside with the error, since the frame is more than this machine can encode.
 
 When the brief asks for GIFs, convert the video to a GIF beside it, scaled to the viewport's CSS width:
 
@@ -137,8 +137,8 @@ When the brief asks for GIFs, convert the video to a GIF beside it, scaled to th
 ffmpeg -i new-project.mp4 -vf "fps=15,scale=1440:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" new-project.gif
 ```
 
-Done when every rehearsed flow has a take: its script exits 0, its timeline holds an entry per step, its glides are inside 1.5 s or shot twice, its contact sheet shows only screens the rehearsal saw and ends on the payoff screen, with no devtools, and its GIF exists when the brief asked for one.
+Done when every rehearsed flow has a take: its script exits 0, its timeline holds an entry per step, its contact sheet shows only screens the rehearsal saw and ends on the payoff screen, with no devtools, and its GIF exists when the brief asked for one.
 
 ## Return
 
-For each take: the video's absolute path, duration, and size; the step timeline's absolute path; the GIF's absolute path and size, when GIFs were asked for; and the contact sheet's absolute path. Say whether Chrome painted on a GPU, and name any take kept with slow glides. For each flow set aside: what it needs, and what you tried.
+For each take: the video's absolute path, duration, and size; the step timeline's absolute path; the GIF's absolute path and size, when GIFs were asked for; and the contact sheet's absolute path. Say whether Chrome painted on a GPU. For each flow set aside: what it needs, and what you tried.
