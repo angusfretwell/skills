@@ -15,7 +15,6 @@ A **quick** polish, asked for by name or with `--quick`, trades depth for speed.
 - Step 1: when no spec turns up, proceed without one. Browser QA is never live.
 - Step 2: the plan is the checks and `/code-review` at `medium` effort, plus `/mattpocock-skills:code-review` when there is a spec.
 - Step 5: go straight to step 6.
-- Step 6: skip `/simplify`.
 - Step 8: the opening lines say this was a quick polish and name what it skipped.
 
 ## 1. Establish the scope
