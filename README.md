@@ -111,3 +111,9 @@ Depends on `/record-demo` and the [Remotion skills](https://github.com/remotion-
 Records a demo video of each flow you name, or of each user-visible flow your branch changes, at human pace with a visible cursor and no devtools on screen. Pass `--hd` to record at 2x and 60 fps, or `--gif` to get a GIF of each video too.
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
+
+### [`/screenshot`](skills/in-progress/screenshot/SKILL.md)
+
+Takes sharp 2x screenshots of each page you name, or of each screen your branch changes, with devtools hidden, animations frozen, and fonts and images fully loaded. Pass `--viewport` with `desktop`, `tablet`, `mobile`, `all`, or a `WxH` size (default `desktop`), `--full` to capture the whole page as well, or `--dark`, `--light`, or `--both` to set the colour scheme.
+
+Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
