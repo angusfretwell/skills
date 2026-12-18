@@ -31,21 +31,23 @@ window.__screenshot = {
       ...requested.map((img) => img.decode().catch(() => {})),
     ]).then(() => "settled");
     const timeout = new Promise((resolve) => setTimeout(resolve, 10_000, "timed out"));
+
     return Promise.race([loaded, timeout]);
   },
 
   async unstick() {
-    const step = innerHeight / 2;
-    for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
       scrollTo(0, y);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     scrollTo(0, 0);
+
+    const scrolling = { sticky: "relative", fixed: "absolute" };
     for (const el of document.querySelectorAll("body *")) {
-      const { position } = getComputedStyle(el);
-      if (position === "sticky") el.style.setProperty("position", "relative", "important");
-      if (position === "fixed") el.style.setProperty("position", "absolute", "important");
+      const position = scrolling[getComputedStyle(el).position];
+      if (position) el.style.setProperty("position", position, "important");
     }
+
     return "unstuck";
   },
 };
