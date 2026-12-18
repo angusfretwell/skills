@@ -114,6 +114,6 @@ Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/ag
 
 ### [`/screenshot`](skills/in-progress/screenshot/SKILL.md)
 
-Takes sharp 2x screenshots of each page you name, or of each screen your branch changes, with devtools hidden, animations frozen, and fonts and images fully loaded. Pass `--viewport` with `desktop`, `tablet`, `mobile`, `all`, or a `WxH` size (default `desktop`), `--full` to capture the whole page as well, or `--dark`, `--light`, or `--both` to set the colour scheme.
+Takes 2x screenshots of each page you name, or of each screen your branch changes, with devtools hidden and animations frozen. Pass `--viewport` with `tablet`, `mobile`, `all`, or a `WxH` size to replace the desktop default, `--full` to add a full-length shot, or `--dark`, `--light`, or `--both` to set the colour scheme.
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
