@@ -1,0 +1,11 @@
+{
+  "name": "angus",
+  "description": "Skills for writing, explaining, and software engineering.",
+  "author": {
+    "name": "Angus Fretwell",
+    "url": "https://github.com/angusfretwell"
+  },
+  "homepage": "https://github.com/angusfretwell/skills",
+  "repository": "https://github.com/angusfretwell/skills",
+  "skills": ["./skills/productivity/", "./skills/engineering/"]
+}
