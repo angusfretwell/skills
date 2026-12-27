@@ -50,7 +50,7 @@
     },
     {
       "name": "agent-desktop",
-      "displayName": "Agent Desktop",
+      "displayName": "agent-desktop",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-desktop.git",
