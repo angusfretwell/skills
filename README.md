@@ -133,3 +133,55 @@ Depends on `/commit`, `/humanize`, and [`/mattpocock-skills:diagnosing-bugs`](ht
 Carries a spec or its tickets through implementation, `/polish`, and a PR in one workflow, running tickets that don't block each other in parallel. Pass `--ship` to merge each PR through `/ship-it` and then start the tickets it unblocks, or `--no-pr` to stop after polish.
 
 Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/pr`, and [`/mattpocock-skills:tdd`](https://github.com/mattpocock/skills).
+
+## T3 Code workflows
+
+Four of the deprecated skills, rebuilt as [T3 Code](https://github.com/pingdotgg/t3code) workflows. The workflow runs the loops, limits, and merge checks as code, so a run survives a restart. Agents do the work that needs judgement, each in a thread you can open.
+
+### Set up
+
+1. In T3 Code, turn on Settings → Labs → Workflows.
+2. Copy the workflows from a clone of this repo:
+
+   ```bash
+   cp -r workflows/. ~/.t3/workflows/
+   ```
+
+3. Install the skills the agents call: this repo's, [`mattpocock/skills`](https://github.com/mattpocock/skills), and [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) for browser QA.
+
+The agents also call Claude Code's own `/code-review` and `/simplify`, so the project's default model must be a Claude model. To use another default, pass `model` in the input. The server needs `git` and a signed-in `gh`.
+
+### Run
+
+`project` is the folder T3 Code has the project registered at. `--key` names the run: the same key never starts a second one.
+
+```bash
+t3 workflow start work-on --key auth-spec \
+  --input '{"project": "/home/me/app", "work": "https://github.com/me/app/issues/12", "ship": true}'
+```
+
+Questions and reports appear on the Workflows page.
+
+#### [`polish`](workflows/work-on.ts)
+
+Reviews, QAs, and fixes a branch in rounds until a round finds nothing serious to fix, then simplifies, deslops, and squashes it.
+
+Input: `checkout`, the branch's working tree. Optional: `project`, `base`, `spec`, `quick`, `model`.
+
+#### [`review-pr`](workflows/review-pr.ts)
+
+Reviews a PR, asks you to agree the triage, then posts the review, pending or submitted.
+
+Input: `pr` (its URL) and `project`. Optional: `passes` (`code-review`, `spec-review`, `qa`), `notes`, `model`.
+
+#### [`ship-it`](workflows/work-on.ts)
+
+Merges a PR without human review when it is ready and a judge rules out every reason to hold it.
+
+Input: `pr` (its URL) and `project`. Optional: `checkout`, `evidence`, `dryRun`, `comment`, `model`.
+
+#### [`work-on`](workflows/work-on.ts)
+
+Takes a spec or its tickets through implementation, `polish`, and a PR, with up to four work items at a time. With `ship`, it gets each PR's checks passing, merges it through `ship-it`, and starts the tickets it unblocks.
+
+Input: `project` and `work` (links, paths, or text). Optional: `base`, `noPr`, `ship`, `quick`, `model`.
