@@ -25,10 +25,32 @@
       "name": "emil",
       "displayName": "emilkowalski/skills",
       "source": {
-        "source": "url",
-        "url": "https://github.com/emilkowalski/skills.git"
+        "source": "git-subdir",
+        "url": "https://github.com/emilkowalski/skills.git",
+        "path": "skills"
       },
-      "description": "Emil Kowalski's skills for designers and engineers."
+      "strict": false,
+      "skills": [
+        "./animate-expo",
+        "./animation-vocabulary",
+        "./apple-design",
+        "./ask-emil",
+        "./break-ui",
+        "./choreograph",
+        "./emil-design-eng",
+        "./fix-layout-shift",
+        "./gestures",
+        "./improve-animations",
+        "./learn-taste",
+        "./mobile-native",
+        "./prototype",
+        "./ui-research"
+      ],
+      "description": "Emil Kowalski's skills for designers and engineers.",
+      "author": {
+        "name": "Emil Kowalski",
+        "url": "https://emilkowal.ski"
+      }
     },
     {
       "name": "agent-browser",
