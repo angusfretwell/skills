@@ -26,6 +26,85 @@
         "url": "https://github.com/emilkowalski/skills.git"
       },
       "description": "Emil Kowalski's skills for designers and engineers."
+    },
+    {
+      "name": "agent-browser",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/vercel-labs/agent-browser.git",
+        "path": "skills"
+      },
+      "strict": false,
+      "skills": [
+        "./agent-browser"
+      ],
+      "description": "Browser automation for AI agents."
+    },
+    {
+      "name": "agent-desktop",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/vercel-labs/agent-desktop.git",
+        "path": "skills"
+      },
+      "strict": false,
+      "skills": [
+        "./agent-desktop",
+        "./agent-desktop-macos"
+      ],
+      "description": "Desktop app automation for AI agents."
+    },
+    {
+      "name": "web-design-guidelines",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/vercel-labs/agent-skills.git",
+        "path": "skills"
+      },
+      "strict": false,
+      "skills": [
+        "./web-design-guidelines"
+      ],
+      "description": "Vercel's Web Interface Guidelines review."
+    },
+    {
+      "name": "gh-stack",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/github/gh-stack.git",
+        "path": "skills"
+      },
+      "strict": false,
+      "skills": [
+        "./gh-stack"
+      ],
+      "description": "Stacked pull requests with gh-stack."
+    },
+    {
+      "name": "show-me",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/humanlayer/skills.git",
+        "path": "plugins/show-me"
+      },
+      "description": "HumanLayer's visual explanations."
+    },
+    {
+      "name": "worktrunk",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/max-sixty/worktrunk.git",
+        "path": "plugins/worktrunk"
+      },
+      "description": "Git worktree management with Worktrunk."
+    },
+    {
+      "name": "remotion",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/remotion-dev/claude-code-plugin.git"
+      },
+      "description": "Remotion's skills for making videos with React."
     }
   ]
 }
