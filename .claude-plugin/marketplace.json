@@ -14,7 +14,7 @@
     },
     {
       "name": "mattpocock-skills",
-      "displayName": "Matt Pocock",
+      "displayName": "mattpocock/skills",
       "source": {
         "source": "url",
         "url": "https://github.com/mattpocock/skills.git"
