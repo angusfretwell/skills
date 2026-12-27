@@ -1,14 +1,18 @@
 # Writing pages
 
-"Write history, not the present" in `SKILL.md` applies to every page. The one or two sentences that open a page say what the thing is, and don't need a date.
+"What belongs here" in `SKILL.md` decides what goes on a page. These rules decide how.
+
+## Write history, not the present
+
+The wiki can't keep up with the code, so a page records what was true and when.
+
+- Date every claim: "2026-10-13: The user approves theme PRs." Only the one or two sentences that open a page, saying what the thing is, go without a date.
+- A claim about code can cite the commit it was true at instead, with its repo: "As of `owner/repo@abc1234`, the importer retries twice."
+- When something changes, add a new dated claim and mark the old one superseded. Leave the old one as written.
 
 ## What earns a page
 
-A page covers one thing that a future session will look up by name. Before creating one, search `index.md` for the thing under other names. A fact too small for a page goes on the page of whatever it's about.
-
-The wiki holds what no system of record does: why something was chosen outside a repo or tracker, who does what, how things connect. When the code, an ADR, a PR or an issue already records something, link to it.
-
-In-flight work stays where it's tracked: open PRs, next steps, bugs, checklists and who's waiting on what belong in the issue tracker or the user's notes.
+A page covers one thing that a future session will look up by name. Before creating one, search `index.md` and the pages' `aliases` for the thing under other names. A fact too small for a page goes on the page of whatever it's about.
 
 ## Types
 
@@ -50,9 +54,7 @@ One or two sentences saying what this is.
 
 ## Decisions
 
-A decision that a system of record already holds stays there. Only one big enough to shape the project gets a line here too, with the choice, a short reason and a link to the record.
-
-A decision recorded nowhere else goes under `## Decisions` on the page it affects, newest first, as the date, the choice and the reason. When it affects several pages, it gets its own `decision` page, linked from each.
+A decision goes under `## Decisions` on the page it affects, newest first, as the date, the choice and the reason. When it affects several pages, it gets its own `decision` page, linked from each.
 
 ## Ideas
 
@@ -60,7 +62,7 @@ An idea stays while nothing else records it. Date it, and remove it once it's bu
 
 ## Sources
 
-Cite a claim when there is something worth opening: a PR, an ADR, a note, a URL or a file in `Raw/`. Put the citation on the claim itself. A page has no blanket source line, because claims added later would seem to come from it.
+Cite a claim when there is something worth opening: a PR, an ADR, a note, a URL or a file in `Raw/`. Put the citation on the claim itself. A source line for the whole page would seem to cover claims added later.
 
 ## Conflicts
 
@@ -68,7 +70,7 @@ When sources conflict about what a page should say and nothing else settles it, 
 
 ## Size
 
-When a page passes about 1,000 words, first remove what repeats another page or is now in a system of record. If it's still over, move its largest self-contained subject to a new page and link it.
+When a page passes about 1,000 words, first remove what repeats another page or a system of record now holds. If it's still over, move its largest self-contained subject to a new page and link it.
 
 ## `index.md`
 
