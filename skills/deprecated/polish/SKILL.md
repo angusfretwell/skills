@@ -36,9 +36,9 @@ Round 1's plan is every pass against the fixed point:
 - The **checks**: the project's tests, typecheck, and lint that cover the change. This pass is **read-only**: the other passes read the same tree, so it leaves every file and HEAD as they are. It returns each check's result, and each failure as a finding that says whether the branch caused it.
 - `/code-review` at `high` effort.
 - `/mattpocock-skills:code-review`.
-- `/browser-qa`, when live.
+- `/qa`, when live.
 
-The round 1 `/browser-qa` pass also builds the **fixtures**: the test data its flows need. Its brief asks for them back with the findings: each fixture with how to reach it (ID, URL, or sign-in), and where each flow's effects land outside the app, such as a CRM record or an analytics event. Note them in the ledger file. Every later `/browser-qa` brief carries them, so no round rebuilds its data.
+The round 1 `/qa` pass also builds the **fixtures**: the test data its flows need. Its brief asks for them back with the findings: each fixture with how to reach it (ID, URL, or sign-in), and where each flow's effects land outside the app, such as a CRM record or an analytics event. Note them in the ledger file. Every later `/qa` brief carries them, so no round rebuilds its data.
 
 Done when every pass in the plan has returned its list. A reply without the list means the pass is still working: message it to finish and send the list.
 
@@ -93,18 +93,18 @@ Otherwise, plan the next round's passes. A **settled** finding this round predic
 - The checks run every round.
 - **Effort**: `low` for small, local fixes; `medium` when a fix changed control flow, error handling, or state shared across callers, or fixed a **recurrence**.
 - `/mattpocock-skills:code-review` runs only when a fix changed behaviour.
-- `/browser-qa` runs only when live for the fixes' diff.
+- `/qa` runs only when live for the fixes' diff.
 - After a **dense** round 1, one that fixed many findings, round 2's `/code-review` covers the fixed point: a dense round leaves misses in unchanged code.
 
 Each brief names the fixes behind its range, so the pass hunts **regressions** in them.
 
 Done when you have stated the plan to the user: every pass run or skipped with its reason, and each that runs with its range and, for `/code-review`, its effort. Return to step 2 with the plan.
 
-## 6. Simplify and tidy
+## 6. Simplify and deslop
 
-Dispatch one sub-agent over the branch diff. It runs `/simplify`, then `/tidy`, committing after each per `/commit`. When the last round's fixes, simplify, or tidy committed anything, it then runs the checks that cover those commits and fixes each failure they caused, so the branch ends on no **regression**. It returns what each skill changed and each check's result.
+Dispatch one sub-agent over the branch diff. It runs `/simplify`, then `/deslop`, committing after each per `/commit`. When the last round's fixes, simplify, or deslop committed anything, it then runs the checks that cover those commits and fixes each failure they caused, so the branch ends on no **regression**. It returns what each skill changed and each check's result.
 
-Done when simplify's and tidy's changes are committed and the checks hold no failure but the **pre-existing**.
+Done when simplify's and deslop's changes are committed and the checks hold no failure but the **pre-existing**.
 
 ## 7. Squash
 

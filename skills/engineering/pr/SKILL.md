@@ -1,5 +1,5 @@
 ---
-name: open-pr
+name: pr
 description: Open pull requests in a consistent format. Use when opening or updating a PR, or when follow-up commits leave an open PR's title or body stale.
 argument-hint: "[--[no-]capture] [--[no-]annotate]"
 ---

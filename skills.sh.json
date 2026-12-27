@@ -3,33 +3,39 @@
   "notGrouped": "bottom",
   "groupings": [
     {
+      "title": "Productivity",
+      "description": "Skills for writing, explaining, and making decisions.",
+      "skills": [
+        "explain-irl",
+        "humanize",
+        "interview-me",
+        "tldr"
+      ]
+    },
+    {
       "title": "Engineering",
       "description": "Skills for software engineering.",
       "skills": [
         "attach-media",
-        "browser-qa",
         "commit",
-        "explain-irl",
-        "humanize",
-        "interview-me",
+        "deslop",
         "merge-risk",
-        "open-pr",
-        "polish",
-        "review-pr",
-        "ship-it",
-        "tidy",
-        "tldr",
-        "unblock-pr",
-        "work-on"
+        "pr",
+        "qa",
+        "record-demo",
+        "record-explainer",
+        "screenshot"
       ]
     },
     {
-      "title": "Work in progress",
-      "description": "Skills I'm still working on.",
+      "title": "Deprecated",
+      "description": "Skills I no longer maintain.",
       "skills": [
-        "explainer-video",
-        "record-demo",
-        "screenshot"
+        "polish",
+        "review-pr",
+        "ship-it",
+        "unblock-pr",
+        "work-on"
       ]
     }
   ]

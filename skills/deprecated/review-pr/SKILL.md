@@ -21,7 +21,7 @@ Done when you hold the head SHA, the range, the existing threads, and any pendin
 
 - `/code-review` at `high` effort: always.
 - `/mattpocock-skills:code-review`: always. It finds the spec itself.
-- `/browser-qa`: when the app is browser-driven and the diff touches something a user sees.
+- `/qa`: when the app is browser-driven and the diff touches something a user sees.
 
 When the user has named the passes, take those. Otherwise choose them by the rules above. Ask only when a rule is a close call, such as a diff whose effect on what users see you can't settle from the code: one multiSelect AskUserQuestion listing every pass, your picks marked recommended, each with a one-line reason.
 
@@ -29,7 +29,7 @@ Done when the passes are chosen.
 
 ## 3. Run the passes
 
-Dispatch each chosen pass as its own sub-agent, all in parallel. Each brief carries the range, names the skill to invoke, and asks for the findings back as a list: file, line (or none), one-line claim, why it matters. A `/browser-qa` brief asks for each failure as a **repro**: steps to reproduce, expected against actual.
+Dispatch each chosen pass as its own sub-agent, all in parallel. Each brief carries the range, names the skill to invoke, and asks for the findings back as a list: file, line (or none), one-line claim, why it matters. A `/qa` brief asks for each failure as a **repro**: steps to reproduce, expected against actual.
 
 While the passes run, name them to the user with a one-line reason each, and tell them they can add notes at any point before the comments are written.
 
@@ -101,7 +101,7 @@ Write a comment for each finding not dropped, from the code, as the user, a team
 - Otherwise, write one or two sentences: the problem, then the fix. Add why it matters only when the author couldn't infer it.
 - Phrase a **question** as the question the user wants answered.
 - Open a **nit** with `Nit:`.
-- Give a `/browser-qa` failure as its repro.
+- Give a `/qa` failure as its repro.
 
 Then edit each comment against `/humanize`: cut every sentence the shape already shows or the author would infer.
 

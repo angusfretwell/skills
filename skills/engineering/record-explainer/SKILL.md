@@ -1,5 +1,5 @@
 ---
-name: explainer-video
+name: record-explainer
 description: Make an explainer video that walks through a change. Use when asked for an explainer or walkthrough video.
 argument-hint: "[PR | issue | brief] [--elevenlabs] [--burn-captions]"
 ---
