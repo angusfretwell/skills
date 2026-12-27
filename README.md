@@ -6,17 +6,6 @@
 
 ## Install
 
-### As a Claude Code plugin
-
-```
-/plugin marketplace add angusfretwell/skills
-/plugin install angus@angusfretwell
-```
-
-The plugin holds every skill below except the deprecated ones. Its skills take an `angus:` prefix, so `/commit` becomes `/angus:commit`. It doesn't install the skills from other authors that some of these depend on.
-
-### With the skills CLI
-
 Globally, for every project:
 
 ```bash
