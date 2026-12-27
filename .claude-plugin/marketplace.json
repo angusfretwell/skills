@@ -10,6 +10,22 @@
       "name": "angus",
       "source": "./",
       "description": "Skills for writing, explaining, and software engineering."
+    },
+    {
+      "name": "mattpocock-skills",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/mattpocock/skills.git"
+      },
+      "description": "Matt Pocock's agent skills for real engineering."
+    },
+    {
+      "name": "emil",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/emilkowalski/skills.git"
+      },
+      "description": "Emil Kowalski's skills for designers and engineers."
     }
   ]
 }
