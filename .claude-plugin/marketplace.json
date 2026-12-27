@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "angus",
-      "displayName": "Angus Fretwell",
+      "displayName": "angusfretwell/skills",
       "source": "./",
       "description": "Skills for writing, explaining, and software engineering."
     },
