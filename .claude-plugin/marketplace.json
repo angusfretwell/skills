@@ -69,7 +69,7 @@
     },
     {
       "name": "web-design-guidelines",
-      "displayName": "Web Design Guidelines",
+      "displayName": "vercel-labs/agent-skills",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-skills.git",
