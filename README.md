@@ -52,8 +52,6 @@ Depends on `/humanize`. Shapes adapted from [`/show-me`](https://github.com/huma
 
 Keeps a wiki that your agents share: they look up context in it, capture what they learn, and compile captures and changed notes into dated, interlinked pages. Your global instructions tell it where the wiki is.
 
-Based on the wiki section of [`/ea`](https://github.com/mattpocock/skills/blob/main/skills/in-progress/ea/SKILL.md), which follows [Karpathy's LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) pattern.
-
 ### Engineering
 
 #### [`/attach-media`](skills/engineering/attach-media/SKILL.md)
