@@ -36,11 +36,23 @@ Style rules for prose that people read: Orwell's six rules, plus ASD-STE100 Simp
 
 Asks the session's open questions, stated or not, in rounds of AskUserQuestion.
 
+#### [`/notes`](skills/productivity/notes/SKILL.md)
+
+Finds and reads your Obsidian notes, and writes, files, or deletes them when you ask. Your global instructions tell it where the vault is: a directory, or the MCP tools that reach it.
+
+Depends on `/wiki`.
+
 #### [`/tldr`](skills/productivity/tldr/SKILL.md)
 
 Rewrites a verbose explanation as its bottom line, followed only by the facts you would decide or act differently without. Pass `--technical` for a reader in the code, who gets identifiers and a code sketch where one fits, or `--non-technical` for a reader of the product, who gets consequences in product terms.
 
 Depends on `/humanize`. Shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).
+
+#### [`/wiki`](skills/productivity/wiki/SKILL.md)
+
+Keeps a wiki that your agents share: they look up context in it, capture what they learn, and compile captures and changed notes into dated, interlinked pages. Your global instructions tell it where the wiki is.
+
+Based on the wiki section of [`/ea`](https://github.com/mattpocock/skills/blob/main/skills/in-progress/ea/SKILL.md), which follows [Karpathy's LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) pattern.
 
 ### Engineering
 
