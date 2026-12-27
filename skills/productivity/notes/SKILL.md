@@ -9,7 +9,7 @@ The notes are an Obsidian vault. Your instructions say where it is: a directory,
 - `Projects/`, `Areas/`, `Resources/`, `Archives/`: filed notes, by PARA.
 - `Attachments/`: files that notes embed.
 
-Read anything here. Change notes only when the user asks you to in this session: you may then create, edit, file and archive them. Anything you want to record on your own initiative goes in the wiki, through `/wiki`.
+Read anything here. Change notes only when the user asks you to in this session: you may then create, edit, file, archive and delete them. Delete to the system trash, so the user can restore a note. Anything you want to record on your own initiative goes in the wiki, through `/wiki`.
 
 ## Filing
 
@@ -17,7 +17,3 @@ A project or area is a single loose note in `Projects/` or `Areas/`. Give it a f
 
 - If the folder has a main note, name it after the folder (`Projects/<name>/<name>.md`), so existing links keep working.
 - Keep folders one level deep: put notes in them, not more folders.
-
-## Deleting
-
-Delete a note by moving it to the system trash: `gio trash` on Linux, `trash` on macOS. Over MCP, pass `trashMode: "system"` to `delete_note`; without it, the note is deleted permanently.
