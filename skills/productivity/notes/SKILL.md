@@ -9,7 +9,7 @@ The notes are an Obsidian vault. Your instructions say where it is: a directory,
 - `Projects/`, `Areas/`, `Resources/`, `Archives/`: filed notes, by PARA.
 - `Attachments/`: files that notes embed.
 
-Read anything here. Change notes only when the user asks you to in this session: you may then create, edit, file, archive and delete them. Delete to the system trash, so the user can restore a note. Anything you want to record on your own initiative goes in the wiki, through `/wiki`.
+Read anything here. Change notes only when the user asks you to in this session: you may then create, edit, file, archive and delete them. Anything you want to record on your own initiative goes in the wiki, through `/wiki`.
 
 ## Filing
 
