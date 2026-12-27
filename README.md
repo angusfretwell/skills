@@ -38,7 +38,7 @@ Asks the session's open questions, stated or not, in rounds of AskUserQuestion.
 
 #### [`/notes`](skills/productivity/notes/SKILL.md)
 
-Finds and reads your Obsidian notes, and writes, files, or deletes them when you ask. Your global instructions tell it where the vault is: a directory, or the MCP tools that reach it.
+Finds and reads notes in your Obsidian vault, and changes them only when you ask. Put the vault's location in your global instructions: a directory, or the MCP tools that reach it.
 
 Depends on `/wiki`.
 
@@ -50,7 +50,9 @@ Depends on `/humanize`. Shapes adapted from [`/show-me`](https://github.com/huma
 
 #### [`/wiki`](skills/productivity/wiki/SKILL.md)
 
-Keeps a wiki that your agents share: they look up context in it, capture what they learn, and compile captures and changed notes into dated, interlinked pages. Your global instructions tell it where the wiki is.
+Gives your agents a shared memory in an Obsidian vault. They check it before decisions and save what they learn to its inbox. Ask for an ingest to turn the inbox and your changed notes into dated pages, or a lint to repair the pages; both can run on a schedule.
+
+Put the vault's location in your global instructions, as for `/notes`. Ingest needs both vaults as directories.
 
 ### Engineering
 
