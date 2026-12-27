@@ -32,7 +32,7 @@
     },
     {
       "name": "agent-browser",
-      "displayName": "Agent Browser",
+      "displayName": "agent-browser",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-browser.git",
