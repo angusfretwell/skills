@@ -32,7 +32,7 @@
     },
     {
       "name": "agent-browser",
-      "displayName": "agent-browser",
+      "displayName": "vercel-labs/agent-browser",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-browser.git",
@@ -50,7 +50,7 @@
     },
     {
       "name": "agent-desktop",
-      "displayName": "agent-desktop",
+      "displayName": "vercel-labs/agent-desktop",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-desktop.git",
@@ -87,7 +87,7 @@
     },
     {
       "name": "gh-stack",
-      "displayName": "gh-stack",
+      "displayName": "github/gh-stack",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/github/gh-stack.git",
@@ -105,7 +105,7 @@
     },
     {
       "name": "show-me",
-      "displayName": "show-me",
+      "displayName": "humanlayer/skills",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/humanlayer/skills.git",
@@ -115,7 +115,7 @@
     },
     {
       "name": "worktrunk",
-      "displayName": "Worktrunk",
+      "displayName": "max-sixty/worktrunk",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/max-sixty/worktrunk.git",
@@ -125,7 +125,7 @@
     },
     {
       "name": "remotion",
-      "displayName": "Remotion",
+      "displayName": "remotion-dev/skills",
       "source": {
         "source": "url",
         "url": "https://github.com/remotion-dev/claude-code-plugin.git"
