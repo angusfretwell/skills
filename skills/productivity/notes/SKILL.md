@@ -13,7 +13,7 @@ Read anything here. Change notes only when the user asks you to in this session:
 
 ## Filing
 
-A project or area is a single loose note in `Projects/` or `Areas/`. Give it a folder only when it is broad enough to expect several notes, like an employer, or when the user asks for one.
+A project or area is a single loose note in `Projects/` or `Areas/`. Give it a folder only when it is broad enough to expect several notes, like a home renovation, or when the user asks for one.
 
 - If the folder has a main note, name it after the folder (`Projects/<name>/<name>.md`), so existing links keep working.
 - Keep folders one level deep: put notes in them, not more folders.
