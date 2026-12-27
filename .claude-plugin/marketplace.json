@@ -8,11 +8,13 @@
   "plugins": [
     {
       "name": "angus",
+      "displayName": "Angus Fretwell",
       "source": "./",
       "description": "Skills for writing, explaining, and software engineering."
     },
     {
       "name": "mattpocock-skills",
+      "displayName": "Matt Pocock",
       "source": {
         "source": "url",
         "url": "https://github.com/mattpocock/skills.git"
@@ -21,6 +23,7 @@
     },
     {
       "name": "emil",
+      "displayName": "Emil Kowalski",
       "source": {
         "source": "url",
         "url": "https://github.com/emilkowalski/skills.git"
@@ -29,6 +32,7 @@
     },
     {
       "name": "agent-browser",
+      "displayName": "Agent Browser",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-browser.git",
@@ -38,10 +42,15 @@
       "skills": [
         "./agent-browser"
       ],
-      "description": "Browser automation for AI agents."
+      "description": "Browser automation for AI agents.",
+      "author": {
+        "name": "Vercel",
+        "url": "https://github.com/vercel-labs"
+      }
     },
     {
       "name": "agent-desktop",
+      "displayName": "Agent Desktop",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-desktop.git",
@@ -52,10 +61,15 @@
         "./agent-desktop",
         "./agent-desktop-macos"
       ],
-      "description": "Desktop app automation for AI agents."
+      "description": "Desktop app automation for AI agents.",
+      "author": {
+        "name": "Vercel",
+        "url": "https://github.com/vercel-labs"
+      }
     },
     {
       "name": "web-design-guidelines",
+      "displayName": "Web Design Guidelines",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/vercel-labs/agent-skills.git",
@@ -65,10 +79,15 @@
       "skills": [
         "./web-design-guidelines"
       ],
-      "description": "Vercel's Web Interface Guidelines review."
+      "description": "Vercel's Web Interface Guidelines review.",
+      "author": {
+        "name": "Vercel",
+        "url": "https://github.com/vercel-labs"
+      }
     },
     {
       "name": "gh-stack",
+      "displayName": "gh-stack",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/github/gh-stack.git",
@@ -78,10 +97,15 @@
       "skills": [
         "./gh-stack"
       ],
-      "description": "Stacked pull requests with gh-stack."
+      "description": "Stacked pull requests with gh-stack.",
+      "author": {
+        "name": "GitHub",
+        "url": "https://github.com/github"
+      }
     },
     {
       "name": "show-me",
+      "displayName": "Show Me",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/humanlayer/skills.git",
@@ -91,6 +115,7 @@
     },
     {
       "name": "worktrunk",
+      "displayName": "Worktrunk",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/max-sixty/worktrunk.git",
@@ -100,6 +125,7 @@
     },
     {
       "name": "remotion",
+      "displayName": "Remotion",
       "source": {
         "source": "url",
         "url": "https://github.com/remotion-dev/claude-code-plugin.git"
