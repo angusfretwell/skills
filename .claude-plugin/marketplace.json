@@ -105,7 +105,7 @@
     },
     {
       "name": "show-me",
-      "displayName": "Show Me",
+      "displayName": "show-me",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/humanlayer/skills.git",
