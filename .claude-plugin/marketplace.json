@@ -1,0 +1,15 @@
+{
+  "name": "angusfretwell",
+  "description": "Angus Fretwell's agent skills.",
+  "owner": {
+    "name": "Angus Fretwell",
+    "url": "https://github.com/angusfretwell"
+  },
+  "plugins": [
+    {
+      "name": "angus",
+      "source": "./",
+      "description": "Skills for writing, explaining, and software engineering: commits, pull requests, browser QA, screenshots, and demo videos."
+    }
+  ]
+}
