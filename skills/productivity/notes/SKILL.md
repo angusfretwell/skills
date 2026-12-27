@@ -7,7 +7,6 @@ The notes are an Obsidian vault. Your instructions say where it is: a directory,
 
 - `Scratch/`: unsorted notes, and daily notes, which are named `YYYY-MM-DD.md`.
 - `Projects/`, `Areas/`, `Resources/`, `Archives/`: filed notes, by PARA.
-- `Templates/`: starting points for new notes.
 - `Attachments/`: files that notes embed.
 - `.trash/`: deleted notes.
 

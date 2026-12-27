@@ -8,7 +8,7 @@ Read [`pages.md`](pages.md) first, and follow it for every page you touch.
 
    ```bash
    cd "<notes directory>"
-   find . \( -path ./Archives -o -path ./Templates -o -path './.*' \) -prune -o \
+   find . \( -path ./Archives -o -path './.*' \) -prune -o \
      -name '*.md' -newerct '<last start time>' -print
    ```
 
