@@ -8,7 +8,6 @@ The notes are an Obsidian vault. Your instructions say where it is: a directory,
 - `Scratch/`: unsorted notes, and daily notes, which are named `YYYY-MM-DD.md`.
 - `Projects/`, `Areas/`, `Resources/`, `Archives/`: filed notes, by PARA.
 - `Attachments/`: files that notes embed.
-- `.trash/`: deleted notes.
 
 Read anything here. Change notes only when the user asks you to in this session: you may then create, edit, file and archive them. Anything you want to record on your own initiative goes in the wiki, through `/wiki`.
 
@@ -21,4 +20,4 @@ A project or area is a single loose note in `Projects/` or `Areas/`. Give it a f
 
 ## Deleting
 
-Delete a note only by moving it to `.trash/`. The Obsidian MCP server's `delete_note` does that when you pass `trashMode: "local"`; without it, the note is deleted permanently.
+Delete a note by moving it to the system trash: `gio trash` on Linux, `trash` on macOS. Over MCP, pass `trashMode: "system"` to `delete_note`; without it, the note is deleted permanently.
