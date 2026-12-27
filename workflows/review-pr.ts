@@ -1,219 +1,107 @@
-// review-pr: reviews a pull request with you, then posts the review to GitHub.
+// review-pr: reviews a pull request with you. One reviewer thread triages what the passes find and
+// drafts the comments as a pending review, which only you can see until you submit it.
 import {
-  addressOf,
   brief,
-  codeReviewBrief,
+  codeReview,
   data,
   Finding,
   gh,
-  ghJson,
   git,
   inside,
   Model,
+  namesAll,
   Pass,
+  passBrief,
   PATIENCE,
-  READ_ONLY,
+  QA,
   RETRY,
-  RETURN_FINDINGS,
-  reviewThreads,
   run as command,
   sections,
-  specReviewBrief,
-  Thread,
+  specReview,
   where,
 } from "./lib/shared.ts";
 
-const { workflow, step, agent, ask, stop, title, subject } = T3;
+const { workflow, step, agent, ask, stop, title, subject, pullRequests } = T3;
 
-const PASSES = ["code-review", "spec-review", "qa"];
+const PASSES = ["code-review", "spec-review", "qa"] as const;
+const MODES = { REQUEST_CHANGES: "request changes", COMMENT: "comment", APPROVE: "approve" };
+const HEADINGS = { blocker: "Blockers", question: "Questions", nit: "Nits", drop: "Drops" };
+const DISPOSITIONS = Object.keys(HEADINGS);
 
-const ReviewInput = Schema.Struct({
-  /** The pull request's URL. */
-  pr: Schema.String,
-  /** The folder T3 Code has the project registered at. */
-  project: Schema.String,
-  /** The passes to run, in place of the ones the workflow would choose. */
-  passes: Schema.optional(Schema.Array(Schema.Literals(PASSES))),
-  /** Your own findings, as `file:line` and a rough remark each. */
-  notes: Schema.optional(Schema.Array(Schema.String)),
-  model: Schema.optional(Model),
-});
-
-const Mode = Schema.Literals(["REQUEST_CHANGES", "COMMENT", "APPROVE"]);
-const MODE_NAMES = { REQUEST_CHANGES: "request changes", COMMENT: "comment", APPROVE: "approve" };
-
-const DISPOSITIONS = ["blocker", "question", "nit", "drop"];
-const Disposition = Schema.Literals(DISPOSITIONS);
-
-const Item = Schema.Struct({
-  id: Schema.Number,
-  file: Schema.NullOr(Schema.String),
-  line: Schema.NullOr(Schema.Number),
-  claim: Schema.String,
-  why: Schema.String,
-  disposition: Disposition,
-  note: Schema.Boolean,
+const Entry = Schema.Struct({
+  ...Finding.fields,
+  covers: Schema.Array(Schema.Number),
+  disposition: Schema.Literals(DISPOSITIONS),
   evidence: Schema.NullOr(Schema.String),
   raisedBy: Schema.NullOr(Schema.String),
-  /** What the user said about it, for whoever writes the comment. */
-  remark: Schema.NullOr(Schema.String),
-});
-type Item = typeof Item.Type;
+  note: Schema.Boolean,
+}).check(
+  Schema.makeFilter(
+    ({ note, disposition }) =>
+      !(note && disposition === "drop") || "a note is the user's own, so it can't be dropped",
+  ),
+);
+type Entry = typeof Entry.Type;
 
-const PENDING = `query($owner: String!, $repo: String!, $number: Int!) {
-  viewer { login }
-  repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) {
-      reviews(states: PENDING, first: 1) {
-        nodes { databaseId body comments(first: 100) { nodes { path line body } } }
-      }
-    }
-  }
-}`;
-
-/** One hunk of the diff, as the line ranges GitHub accepts comments in. */
-const Hunk = Schema.Struct({
-  path: Schema.String,
-  left: Schema.Array(Schema.Number),
-  right: Schema.Array(Schema.Number),
-});
-
-const hunksIn = (diff: string) => {
-  const hunks: Array<typeof Hunk.Type> = [];
-  let path = "";
-  // Only a file's header says its paths, since a changed line can look like one.
-  let header = false;
-  let remaining = 0;
-  for (const line of diff.split("\n")) {
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (remaining > 0) {
-      if (line.startsWith("\\")) continue;
-      remaining -= line.startsWith("+") || line.startsWith("-") ? 1 : 2;
-    } else if (hunk !== null) {
-      const [left, leftLines, right, rightLines] = [1, 2, 3, 4].map((n) => Number(hunk[n] ?? 1));
-      hunks.push({
-        path,
-        left: [left, left + leftLines - 1],
-        right: [right, right + rightLines - 1],
-      });
-      remaining = leftLines + rightLines;
-      header = false;
-    } else if (line.startsWith("diff --git ")) {
-      header = true;
-    } else if (header && /^(---|\+\+\+) [ab]\//.test(line)) {
-      // A deleted file has no `+++ b/` line, so its old path stands.
-      path = line.slice(6).replace(/\t$/, "");
-    }
-  }
-  return hunks;
-};
-
-const Comment = Schema.Struct({
-  finding: Schema.Number,
-  path: Schema.NullOr(Schema.String),
-  startLine: Schema.NullOr(Schema.Number),
-  line: Schema.NullOr(Schema.Number),
-  side: Schema.Literals(["LEFT", "RIGHT"]),
-  body: Schema.String,
-});
-type Comment = typeof Comment.Type;
-const Comments = Schema.Struct({ comments: Schema.Array(Comment) });
-
-/** Why GitHub would refuse a comment, or undefined when it would take it. */
-const misanchored = (comment: Comment, hunks: ReadonlyArray<typeof Hunk.Type>) => {
-  const { path, line, side, body } = comment;
-  const suggests = body.includes("```suggestion");
-  if (path === null || line === null) {
-    return suggests ? "a suggestion needs the lines it replaces" : undefined;
-  }
-  if (suggests && side === "LEFT") return "a suggestion can't replace a deleted line";
-  const first = comment.startLine ?? line;
-  if (first > line) return "its startLine comes after its line";
-  const fits = hunks.some((hunk) => {
-    const [from, to] = side === "LEFT" ? hunk.left : hunk.right;
-    return hunk.path === path && from <= first && line <= to;
+const Triage = (found: ReadonlyArray<number>) =>
+  Schema.Struct({
+    entries: Schema.Array(Entry).check(
+      namesAll(found, (entries) => entries.flatMap(({ covers }) => covers)),
+    ),
+    mode: Schema.NullOr(Schema.Literals(Object.keys(MODES))),
+    reply: Schema.String,
   });
-  return fits ? undefined : `${path}:${first}-${line} (${side}) is not inside one of the diff's hunks`;
-};
 
-const shapes = `When a point is about logic, flow, or structure, a shape stands in for prose: the comment's sentence captions it, and the shape carries the rest. Pick from:
+const triageRules = `Merge findings that make the same claim into one entry whose \`covers\` lists every number it stands for. Every finding belongs to one entry. Compare each with the PR's existing review threads, and name in \`raisedBy\` who already raised one that repeats a thread.
 
-- A simple fix, complete as written and confined to lines inside the diff's hunks: a GitHub \`suggestion\` block the author applies in one click.
-- Logic or an algorithm: pseudocode in a \`text\` block.
-- Runtime control flow: a call tree in a \`text\` block, callees indented under callers.
-- UI structure: a component tree in a \`text\` block, with the state and module boundaries that matter.
-- File responsibility: a shallow file tree, with a short comment on each directory.
-- Component interaction or data flow: a Mermaid diagram.
-- A change to a shape that already exists: a \`diff\` block of that shape.
-- The whole block, when most of it would change, when omitted context would hide ownership or order, or when the author needs a copyable target.`;
-
-const triageRules = `Merge findings that make the same claim into one entry that lists every number it covers. Every finding belongs to exactly one entry. Compare each with the existing review threads, and name in \`raisedBy\` who already raised one that repeats a thread.
-
-Then judge each on its face, from what it claims and what you already know, and give it a disposition:
+Judge each entry on its face, from what it claims and what you already know, and give it a \`disposition\`:
 
 - **blocker**: would do harm on merge: a bug, a missed requirement, a risk to data.
 - **question**: a suspected problem the code can't settle; it goes in the review as a question.
 - **nit**: valid but optional; the author can take it or leave it.
 - **drop**: invalid, already raised, or not worth the author's time.
 
-A finding whose source is \`note\` is the user's own: triage it like any other, but never drop it. Set \`investigate\` on an entry that can't be placed without reading the code, and give it your best guess for now. Order the blockers by harm on merge, worst first. Open a missed requirement's claim with **Spec:**, phrase a **question**'s claim as its question, and end a **drop**'s claim with why it drops.`;
+When you can't place one without reading the code, have a fresh sub-agent investigate whether it holds, all of them in parallel, and put what each one found in \`evidence\`. An inconclusive investigation makes it a question.
 
-const HEADINGS = { blocker: "Blockers", question: "Questions", nit: "Nits", drop: "Drops" };
+A finding whose pass is \`note\` is the user's own: set \`note\` on its entry and never drop it. The user's pending review on this PR, if there is one, is notes too: add an entry for each of its comments, with \`covers\` empty.
 
-const triageText = (items: ReadonlyArray<Item>) =>
-  sections(
-    DISPOSITIONS.map((disposition) => {
-      const under = items.filter((item) => item.disposition === disposition);
-      return [
-        `### ${HEADINGS[disposition]} (${under.length})`,
-        under.flatMap((item) => [
-          [
-            `- **${item.id}.** ${where(item)}`,
-            item.note && "**Your note:**",
-            item.claim,
-            item.raisedBy !== null && `(raised by ${item.raisedBy})`,
-          ]
-            .filter(Boolean)
-            .join(" "),
-          ...(item.evidence === null ? [] : [`  _Investigated: ${item.evidence}_`]),
-        ]),
-      ] as const;
-    }),
-  );
+Order blockers by harm on merge, worst first. Open a missed requirement's claim with **Spec:**, phrase a question's claim as its question, and end a drop's claim with why it drops. \`mode\` is null and \`reply\` is empty unless the user asks for a change.`;
 
-const commentText = (comments: ReadonlyArray<Comment>) =>
-  comments
-    .map((comment) => {
-      const start = comment.startLine === null ? "" : `${comment.startLine}-`;
-      const at =
-        comment.path === null || comment.line === null
-          ? "In the review's body"
-          : `\`${comment.path}:${start}${comment.line}\``;
-      return `**${comment.finding}.** ${at}\n\n${comment.body}`;
-    })
-    .join("\n\n---\n\n");
+const draftRules = `Write a comment for each finding that isn't a drop, from the code. Load \`/humanize\`, which governs every one. Write as the user, a teammate talking to the author. Show, don't tell:
+
+- When the fix replaces lines inside the diff's hunks, the comment is a \`suggestion\` block over those lines with a one-sentence caption.
+- When the point is about logic, flow, or structure, a shape carries it and one sentence captions it: pseudocode, a call tree, a component tree or a file tree in a \`text\` block; a \`diff\` of a shape that already exists; or a Mermaid diagram for how components interact. Give the whole block when most of it would change or the author needs a copyable target.
+- Otherwise, write one or two sentences: the problem, then the fix. Add why it matters only when the author couldn't infer it.
+- Phrase a question as the question the user wants answered, open a nit with \`Nit:\`, and give a QA failure as its repro.
+
+Then edit each comment against \`/humanize\`: cut every sentence the shape already shows or the author would infer.
+
+Anchor each comment on the line that owns it: the line where the cause sits. GitHub accepts anchors only inside the diff's hunks, so when the cause sits outside them, anchor on the changed line that brings it into play. Anchor a \`suggestion\` on the lines it replaces, from \`start_line\` to \`line\` when it spans several. \`side\` is \`RIGHT\`, or \`LEFT\` on a line the PR deletes. A comment with no owning line in the hunks goes in the review's body, which holds nothing else.`;
 
 workflow(
   "review-pr",
   {
     version: 1,
-    payload: ReviewInput,
-    returns: Schema.Struct({ url: Schema.String, mode: Mode, pending: Schema.Boolean }),
-    asks: { passes: "Which passes to run", triage: "Triage to read", comments: "Comments to read" },
+    payload: Schema.Struct({
+      /** The pull request's URL. */
+      pr: Schema.String,
+      /** The folder T3 Code has the project registered at. */
+      project: Schema.String,
+      /** The passes to run, in place of the ones the workflow would choose. */
+      passes: Schema.optional(Schema.Array(Schema.Literals(PASSES))),
+      /** Your own findings, as `file:line` and a rough remark each. */
+      notes: Schema.optional(Schema.Array(Schema.String)),
+      model: Schema.optional(Model),
+    }),
+    returns: Schema.Struct({
+      url: Schema.String,
+      mode: Schema.Literals(Object.keys(MODES)),
+      submitted: Schema.Boolean,
+    }),
+    asks: { triage: "Triage to read", review: "Reviews to submit" },
   },
   Effect.fn(function* (input) {
     const { project } = input;
-    const { owner, repo, number } = yield* step(
-      "address",
-      {
-        returns: Schema.Struct({
-          owner: Schema.String,
-          repo: Schema.String,
-          number: Schema.Number,
-        }),
-      },
-      Effect.try({ try: () => addressOf(input.pr), catch: (error) => error }),
-    );
     yield* subject(input.pr);
 
     // ---- The pull request ----
@@ -222,534 +110,291 @@ workflow(
       "pull-request",
       {
         returns: Schema.Struct({
-          title: Schema.String,
-          body: Schema.String,
-          url: Schema.String,
+          name: Schema.String,
+          state: Schema.String,
+          api: Schema.String,
           own: Schema.Boolean,
           head: Schema.String,
           base: Schema.String,
-          hunks: Schema.Array(Hunk),
-          threads: Schema.Array(Thread),
-          pending: Schema.NullOr(
-            Schema.Struct({ id: Schema.Number, notes: Schema.Array(Finding) }),
-          ),
         }),
         retry: RETRY,
       },
       Effect.gen(function* () {
-        const fields = "title,body,url,author,headRefOid,baseRefName";
-        const view = yield* ghJson(project, "pr", "view", input.pr, "--json", fields);
-        const { data: mine } = yield* ghJson(
-          project,
-          ...["api", "graphql", "-f", `query=${PENDING}`, "-f", `owner=${owner}`],
-          ...["-f", `repo=${repo}`, "-F", `number=${number}`],
-        );
-        const pending = mine.repository.pullRequest.reviews.nodes[0];
-        const head = view.headRefOid;
+        const now = yield* pullRequests.read({ project, url: input.pr });
+        const viewer = yield* gh(project, "api", "user", "--jq", ".login");
         yield* git(
           project,
-          ...["fetch", "--quiet", "origin", view.baseRefName, `pull/${number}/head`],
-        );
-        const base = yield* git(project, "merge-base", `origin/${view.baseRefName}`, head);
-        const diff = yield* git(
-          project,
-          ...["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--unified=3"],
-          ...["-M", "--src-prefix=a/", "--dst-prefix=b/", base, head],
+          ...["fetch", "--quiet", "origin", now.baseBranch, `pull/${now.number}/head`],
         );
         return {
-          title: view.title,
-          body: view.body,
-          url: view.url,
-          own: view.author.login === mine.viewer.login,
-          head,
-          base,
-          hunks: hunksIn(diff),
-          threads: yield* reviewThreads(project, input.pr),
-          pending:
-            pending === undefined
-              ? null
-              : {
-                  id: pending.databaseId,
-                  notes: [
-                    ...(pending.body.trim() === ""
-                      ? []
-                      : [{ file: null, line: null, claim: pending.body, why: "" }]),
-                    ...pending.comments.nodes.map((comment) => ({
-                      file: comment.path,
-                      line: comment.line,
-                      claim: comment.body,
-                      why: "",
-                    })),
-                  ],
-                },
+          name: `#${now.number} ${now.title}`,
+          state: now.state,
+          api: `repos/${now.repository}/pulls/${now.number}/reviews`,
+          own: now.author?.login === viewer,
+          head: now.headSha,
+          base: yield* git(project, "merge-base", `origin/${now.baseBranch}`, now.headSha),
         };
       }),
     );
-    yield* title(`Review #${number} ${pr.title}`);
-    const about = `The pull request is ${pr.url}, "${pr.title}". Its commits are \`${pr.base}..${pr.head}\`.`;
+    yield* title(`Review ${pr.name}`);
+    if (pr.state !== "open") return yield* stop(`it is ${pr.state}, not open`);
+    const links = [{ label: pr.name, url: input.pr }];
 
     // ---- The passes ----
 
-    const scope = yield* agent("scope", {
+    const reviewer = yield* agent("reviewer", {
       project,
       workspace: { type: "worktree", baseRef: pr.head },
-      ...(input.model === undefined ? {} : { model: input.model }),
+      model: input.model,
       ...PATIENCE,
       brief: brief(
-        `${about} Your worktree is checked out at its head, for every later agent of this review to read. Leave its files and HEAD as they are.`,
-        "Return the absolute path of your worktree in `checkout`. Then say in `qa` whether to test the change in a browser: `yes` when the app is browser-driven and the diff touches something a user sees, `no` when either is false, and `unsure` when the code can't settle it. Give the reason in one line.",
+        `You are reviewing ${input.pr} for the user, who will read your triage before anything is posted. Its commits are \`${pr.base}..${pr.head}\`, and your worktree is checked out at its head. Leave the worktree's files and HEAD as they are, because other agents read them too.`,
+        "Read the PR's title, body, and every existing review thread. Return your worktree's root in `checkout`, and in `qa` whether a browser test applies: the app is browser-driven, and the diff touches something a user sees. When the code can't settle it, it applies.",
       ),
-      returns: Schema.Struct({
-        checkout: Schema.String,
-        qa: Schema.Literals(["yes", "no", "unsure"]),
-        reason: Schema.String,
-      }),
+      returns: Schema.Struct({ checkout: Schema.String, qa: Schema.Boolean }),
     });
-    const checkout = yield* step(
-      "checkout",
-      { returns: Schema.String, retry: RETRY },
-      Effect.gen(function* () {
-        const root = yield* git(scope.value.checkout, "rev-parse", "--show-toplevel");
-        const head = yield* git(root, "rev-parse", "HEAD");
-        if (head === pr.head) return root;
-        return yield* Effect.fail(new Error(`${root} is at ${head}, not the PR's head ${pr.head}.`));
-      }),
-    );
-    const place = { project, checkout, model: input.model };
-
-    let passes = input.passes;
-    if (passes === undefined) {
-      let qa = scope.value.qa === "yes";
-      if (scope.value.qa === "unsure") {
-        const answer = yield* ask("qa", {
-          kind: "passes",
-          title: `Test #${number} in a browser too?`,
-          data: { body: scope.value.reason },
-          choices: ["yes", "no"],
-        });
-        qa = Option.isSome(answer) && answer.value.choice === "yes";
-      }
-      passes = PASSES.filter((pass) => pass !== "qa" || qa);
-    }
+    const { checkout, qa } = reviewer.value;
+    const over = { checkout, from: pr.base, to: pr.head };
     const tasks = {
-      "code-review": codeReviewBrief("high", pr.base, pr.head),
-      "spec-review": specReviewBrief(pr.base, pr.head),
-      qa: `Invoke \`/qa\` on that range. Give each failure as a repro in \`why\`: steps to reproduce, then expected against actual.`,
+      "code-review": codeReview("high", over),
+      "spec-review": specReview(pr.base),
+      qa: QA,
     };
+    const passes = input.passes ?? PASSES.filter((pass) => pass !== "qa" || qa);
     const results = yield* Effect.all(
       passes.map((pass) =>
         agent(`pass-${pass}`, {
-          ...inside(place),
-          brief: brief(
-            `${about} It is checked out at \`${checkout}\`. Run every command there.`,
-            READ_ONLY,
-            tasks[pass],
-            RETURN_FINDINGS,
-          ),
+          ...inside({ project, checkout, model: input.model }),
+          brief: passBrief(over, tasks[pass]),
           returns: Pass,
-        }),
+        }).pipe(Effect.map(({ value }) => ({ pass, ...value }))),
       ),
       { concurrency: "unbounded" },
     );
-    const notRun = passes.flatMap((pass, index) =>
-      results[index].value.ran ? [] : [`${pass} did not run: ${results[index].value.note}`],
-    );
 
-    // ---- Triage ----
+    // ---- Triage, agreed with you ----
 
     const found = [
-      ...(pr.pending?.notes ?? []).map((note) => ({ source: "note", ...note })),
-      ...(input.notes ?? []).map((claim) => ({
-        ...{ source: "note", file: null, line: null, claim, why: "" },
-      })),
-      ...passes.flatMap((pass, index) =>
-        results[index].value.findings.map((finding) => ({ source: pass, ...finding })),
-      ),
+      ...(input.notes ?? []).map((claim) => ({ pass: "note", claim })),
+      ...results.flatMap(({ pass, findings }) => findings.map((finding) => ({ pass, ...finding }))),
     ].map((finding, index) => ({ number: index + 1, ...finding }));
-    const Triage = Schema.Struct({
-      entries: Schema.Array(
-        Schema.Struct({
-          findings: Schema.Array(Schema.Number),
-          ...Finding.fields,
-          disposition: Disposition,
-          raisedBy: Schema.NullOr(Schema.String),
-          investigate: Schema.Boolean,
-        }),
-      ),
-    });
-    let entries: ReadonlyArray<(typeof Triage.Type)["entries"][number]> = [];
-    if (found.length > 0) {
-      const triage = yield* agent("triage", {
-        ...inside(place),
-        brief: brief(
-          `${about} Triage what its reviewers found. Change nothing.`,
-          triageRules,
-          data("The findings", found),
-          data("The existing review threads", pr.threads),
-        ),
-        returns: Triage,
-      });
-      const unplaced = (placed: typeof entries) =>
-        found.filter((finding) => !placed.some((entry) => entry.findings.includes(finding.number)));
-      entries = triage.value.entries;
-      if (unplaced(entries).length > 0) {
-        const again = yield* agent("triage-again", {
-          thread: triage.thread,
-          brief: `No entry covers these findings: ${unplaced(entries)
-            .map((finding) => finding.number)
-            .join(", ")}. Return the whole list of entries again, with every finding in exactly one.`,
-          returns: Triage,
-          ...PATIENCE,
-        });
-        entries = again.value.entries;
-      }
-      entries = [
-        ...entries,
-        ...unplaced(entries).map(({ number: covered, source, ...finding }) => ({
-          ...finding,
-          findings: [covered],
-          disposition: "question" as const,
-          raisedBy: null,
-          investigate: true,
-        })),
-      ];
-    }
+    const triaged = Triage(found.map(({ number }) => number));
 
-    const investigated = yield* Effect.all(
-      entries.map((entry, index) =>
-        entry.investigate
-          ? agent(`investigate-${index + 1}`, {
-              ...inside(place),
-              brief: brief(
-                `${about} It is checked out at \`${checkout}\`.`,
-                READ_ONLY,
-                data("Read the code and settle whether this finding holds", {
-                  ...{ file: entry.file, line: entry.line, claim: entry.claim, why: entry.why },
-                }),
-                "Return the evidence in one line. When it holds, say whether it is a `blocker` (would do harm on merge) or a `nit` (valid but optional).",
-              ),
-              returns: Schema.Struct({
-                holds: Schema.Literals(["yes", "no", "inconclusive"]),
-                weight: Schema.Literals(["blocker", "nit"]),
-                evidence: Schema.String,
-              }),
-            })
-          : Effect.succeed(undefined),
-      ),
-      { concurrency: 4 },
-    );
-    /** A note is the user's own, so it is never dropped. */
-    const keepNote = (disposition: string, note: boolean) =>
-      note && disposition === "drop" ? "nit" : disposition;
-    let items: ReadonlyArray<Item> = entries
-      .map((entry, index) => {
-        const result = investigated[index]?.value;
-        const note = found.some(
-          (finding) => finding.source === "note" && entry.findings.includes(finding.number),
-        );
-        const placed =
-          result === undefined
-            ? entry.disposition
-            : { yes: result.weight, no: "drop", inconclusive: "question" }[result.holds];
-        return {
-          file: entry.file,
-          line: entry.line,
-          claim: entry.claim,
-          why: entry.why,
-          disposition: keepNote(placed, note),
-          note,
-          evidence: result?.evidence ?? null,
-          raisedBy: entry.raisedBy,
-          remark: null,
-        };
-      })
-      .sort(
-        (left, right) =>
-          DISPOSITIONS.indexOf(left.disposition) - DISPOSITIONS.indexOf(right.disposition),
-      )
-      .map((item, index) => ({ id: index + 1, ...item }));
-    const checked = investigated.filter((result) => result !== undefined).length;
+    /** Continues the reviewer's thread, which has read the PR and remembers what was said. */
+    const review = <A, I>(name: string, returns: Schema.Codec<A, I>, ...parts: Array<string>) =>
+      agent(name, { thread: reviewer.thread, brief: brief(...parts), returns, ...PATIENCE });
+    const inOrder = (entries: ReadonlyArray<Entry>) =>
+      DISPOSITIONS.flatMap((kind) => entries.filter(({ disposition }) => disposition === kind));
+    const numbered = () => entries.map((entry, index) => ({ id: index + 1, ...entry }));
 
-    // ---- Agree the triage and the comments with the user ----
+    let {
+      entries,
+      mode: chosen,
+      reply,
+    } = (yield* review(
+      "triage",
+      triaged,
+      "Triage what the review's passes found. Change nothing.",
+      triageRules,
+      data("The findings", found),
+    )).value;
+    entries = inOrder(entries);
 
-    let chosenMode: typeof Mode.Type | null = null;
-    const modeNow = (): typeof Mode.Type => {
+    const mode = () => {
       // GitHub offers only a comment on your own pull request.
       if (pr.own) return "COMMENT";
-      if (chosenMode !== null) return chosenMode;
-      const has = (disposition: string) => items.some((item) => item.disposition === disposition);
-      return has("blocker") ? "REQUEST_CHANGES" : has("question") ? "COMMENT" : "APPROVE";
+      if (chosen !== null) return chosen;
+      const worst = entries[0]?.disposition;
+      if (worst === "blocker") return "REQUEST_CHANGES";
+      // A pass that didn't run found nothing, which is no reason to approve.
+      const partial = results.some(({ problem }) => problem !== null);
+      return worst === "question" || partial ? "COMMENT" : "APPROVE";
     };
-    let changed = "";
-
-    const revise = Effect.fn(function* (name: string, words: string) {
-      const revised = yield* agent(name, {
-        ...inside(place),
-        brief: brief(
-          `${about} Apply what its reviewer said to the triage of its findings. Change nothing in the checkout.`,
-          `The reviewer said:\n\n${words}`,
-          data("The triage", items),
-          `The review's mode is ${modeNow()}.`,
-          "Return only the findings that change, each whole, and keep its `id`. A new note from the reviewer gets a null `id`. `remark` takes anything the reviewer wants its comment to say. Set `mode` only when the reviewer asked for one, else null. When they asked for an explanation, give it in `reply`; otherwise say there what changed.",
+    const comments = () => entries.filter(({ disposition }) => disposition !== "drop").length;
+    const triage = () =>
+      [
+        reply,
+        `Reviewed with ${passes.join(", ")}. ${entries.length} finding${entries.length === 1 ? "" : "s"}, so I'd **${MODES[mode()]}**.`,
+        ...results.flatMap(({ pass, problem }) =>
+          problem === null ? [] : [`${pass}: ${problem}`],
         ),
-        returns: Schema.Struct({
-          findings: Schema.Array(
-            Schema.Struct({
-              ...{ id: Schema.NullOr(Schema.Number), ...Finding.fields },
-              ...{ disposition: Disposition, remark: Schema.NullOr(Schema.String) },
-            }),
-          ),
-          mode: Schema.NullOr(Mode),
-          reply: Schema.String,
-        }),
-      });
-      const { findings, mode, reply } = revised.value;
-      items = items.map((item) => {
-        const { id, ...change } = findings.find((finding) => finding.id === item.id) ?? { id: 0 };
-        return { ...item, ...change };
-      });
-      const added = findings.filter(({ id }) => !items.some((item) => item.id === id));
-      items = [
-        ...items,
-        ...added.map((finding, index) => ({
-          ...finding,
-          id: items.length + index + 1,
-          note: true,
-          evidence: null,
-          raisedBy: null,
-        })),
-      ];
-      if (mode !== null) chosenMode = mode;
-      changed = reply;
-    });
-
-    let written: { comments: ReadonlyArray<Comment>; thread: unknown } | undefined;
-    /** Has the comments written, or edited to `words`, until GitHub would take every one. */
-    const write = Effect.fn(function* (name: string, words?: string) {
-      const kept = items.filter((item) => item.disposition !== "drop");
-      if (kept.length === 0) {
-        written = { comments: [], thread: undefined };
-        return;
-      }
-      const task =
-        words !== undefined && written?.thread !== undefined
-          ? {
-              thread: written.thread,
-              brief: `The reviewer said this about the comments:\n\n${words}\n\nReturn every comment again with that applied.`,
-              ...PATIENCE,
-            }
-          : {
-              ...inside(place),
-              brief: brief(
-                `${about} It is checked out at \`${checkout}\`. Write its review comments, one for each finding below, from the code. Change nothing.`,
-                READ_ONLY,
-                data("The findings", kept),
-                `Load \`/humanize\`, which governs every comment. Write as the user, a teammate talking to the author. Show, don't tell:
-
-- When the fix replaces lines inside the diff's hunks, the comment is a \`suggestion\` block over those lines with a one-sentence caption.
-- When the point is about logic, flow, or structure, pick its shape and caption it.
-- Otherwise, write one or two sentences: the problem, then the fix. Add why it matters only when the author couldn't infer it.
-- Phrase a **question** as the question the user wants answered.
-- Open a **nit** with \`Nit:\`.
-- Give a QA failure as its repro.
-- Follow a finding's \`remark\`.
-
-Then edit each comment against \`/humanize\`: cut every sentence the shape already shows or the author would infer.`,
-                shapes,
-                `Anchor each comment on the line that owns it: the line where the cause sits. GitHub accepts anchors only inside the diff's hunks (\`git diff ${pr.base} ${pr.head}\`), so when the cause sits outside them, anchor on the changed line that brings it into play. Anchor a \`suggestion\` on the lines it replaces, from \`startLine\` to \`line\` when it spans several. \`side\` is \`RIGHT\`, or \`LEFT\` on a line the PR deletes. A comment with no owning line in the hunks goes in the review's body: give it a null \`path\` and \`line\`.`,
-              ),
-            };
-      let result = yield* agent(name, { ...task, returns: Comments });
-      const problemsIn = (comments: ReadonlyArray<Comment>) => [
-        ...comments.flatMap((comment) => {
-          const problem = misanchored(comment, pr.hunks);
-          return problem === undefined ? [] : [`Finding ${comment.finding}: ${problem}.`];
-        }),
-        ...kept
-          .filter((item) => !comments.some((comment) => comment.finding === item.id))
-          .map((item) => `Finding ${item.id} has no comment.`),
-      ];
-      const problems = problemsIn(result.value.comments);
-      if (problems.length > 0) {
-        result = yield* agent(`${name}-again`, {
-          thread: result.thread,
-          brief: `GitHub would refuse some of these comments, or some are missing:\n\n${problems.join("\n")}\n\nReturn every comment again with those put right.`,
-          returns: Comments,
-          ...PATIENCE,
-        });
-      }
-      written = {
-        thread: result.thread,
-        // One that still can't be anchored goes in the body, with where it belongs.
-        comments: result.value.comments.map((comment) =>
-          misanchored(comment, pr.hunks) === undefined
-            ? comment
-            : {
-                ...comment,
-                path: null,
-                startLine: null,
-                line: null,
-                body: [
-                  comment.path !== null && `\`${comment.path}:${comment.line}\``,
-                  comment.body.replaceAll("```suggestion", "```"),
+        sections(
+          Object.entries(HEADINGS).map(([kind, heading]) => {
+            const under = numbered().filter(({ disposition }) => disposition === kind);
+            return [
+              `### ${heading} (${under.length})`,
+              under.flatMap((entry) => [
+                [
+                  `- **${entry.id}.** ${where(entry)}`,
+                  entry.note && "**Your note:**",
+                  entry.claim,
+                  entry.raisedBy !== null && `(raised by ${entry.raisedBy})`,
                 ]
                   .filter(Boolean)
-                  .join("\n\n"),
-              },
+                  .join(" "),
+                ...(entry.evidence === null ? [] : [`  _Investigated: ${entry.evidence}_`]),
+              ]),
+            ];
+          }),
         ),
-      };
-    });
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
-    let pending: boolean | undefined;
-    for (let turn = 1; pending === undefined; turn++) {
-      const submit = `submit as ${MODE_NAMES[modeNow()]}`;
-      const empty = items.every((item) => item.disposition === "drop");
-      const post = [
-        { value: "post as pending", description: "Read it on GitHub, then submit it there." },
-        { value: submit, description: "Read the comments here first, then post it submitted." },
-      ];
+    const change = Effect.fn(function* (name: string, words: string) {
+      const changed = yield* review(
+        name,
+        triaged,
+        `The user read your triage and said:\n\n${words}`,
+        data("The triage they read, by the numbers they saw", numbered()),
+        "Apply it and return the whole triage again, unchanged where they didn't touch it. A new note is an entry with `note` set and `covers` empty. Set `mode` only when they asked for one. When they asked for an explanation, give it in `reply`; otherwise say there what changed.",
+      );
+      entries = inOrder(changed.value.entries);
+      chosen = changed.value.mode ?? chosen;
+      reply = changed.value.reply;
+    });
+    const CHANGE = {
+      value: "change something",
+      requireReason: true,
+      description: "Move findings, add notes, change the mode or a comment, or ask about one.",
+    };
+
+    for (let turn = 1; ; turn++) {
       const answer = yield* ask(`triage-${turn}`, {
         kind: "triage",
-        title: `Post the review of #${number} ${pr.title}?`,
-        links: [{ label: `#${number}`, url: pr.url }],
-        data: {
-          body: [
-            changed,
-            `Reviewed with ${passes.join(", ")}. ${items.length} finding${items.length === 1 ? "" : "s"}; ${checked} investigated before sorting.`,
-            ...notRun,
-            triageText(items),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        },
+        title: `Agree the triage of ${pr.name}?`,
+        links,
+        data: { body: triage() },
         choices: [
-          ...(empty ? post.toReversed() : post),
+          { value: "agree", description: "Next, I draft the comments. Nothing is public yet." },
+          CHANGE,
           {
             value: "interview me",
-            description: "One question per finding. Name some by number, or leave it blank for all.",
-          },
-          {
-            value: "change something",
-            requireReason: true,
-            description: "Move findings, add notes, change the mode, or ask about one.",
+            description:
+              "One question per finding. Name some by number, or leave it blank for all.",
           },
         ],
       });
-      changed = "";
       if (Option.isNone(answer)) return yield* stop("the review's question was withdrawn");
       const { choice, reason = "" } = answer.value;
-
       if (choice === "interview me") {
         const named = (reason.match(/\d+/g) ?? []).map(Number);
-        const picked = items.filter((item) => named.length === 0 || named.includes(item.id));
-        const answers = yield* Effect.all(
-          picked.map((item) =>
-            ask(`interview-${turn}-${item.id}`, {
+        const picked = numbered().filter(({ id }) => named.length === 0 || named.includes(id));
+        const decisions = yield* Effect.all(
+          picked.map((entry) =>
+            ask(`interview-${turn}/${entry.id}`, {
               kind: "triage",
-              title: `${item.id}. ${item.claim}`,
-              data: { body: [where(item), item.why, item.evidence].filter(Boolean).join("\n\n") },
-              choices: [
-                item.disposition,
-                ...DISPOSITIONS.filter((disposition) => disposition !== item.disposition),
-              ],
-            }),
+              title: `${entry.id}. ${entry.claim}`,
+              links,
+              data: {
+                body: [where(entry), entry.why, entry.evidence].filter(Boolean).join("\n\n"),
+              },
+              choices: [...new Set([entry.disposition, ...DISPOSITIONS])],
+            }).pipe(
+              Effect.map((said) =>
+                Option.isNone(said)
+                  ? ""
+                  : `${entry.id}: ${said.value.choice}. ${said.value.reason ?? ""}`,
+              ),
+            ),
           ),
-          { concurrency: 4 },
+          { concurrency: "unbounded" },
         );
-        items = items.map((item) => {
-          const index = picked.indexOf(item);
-          if (index === -1) return item;
-          const said = Option.getOrUndefined(answers[index]);
-          if (said === undefined) return item;
-          return { ...item, disposition: said.choice, remark: said.reason ?? item.remark };
-        });
-        written = undefined;
-        continue;
+        yield* change(`change-${turn}`, decisions.filter(Boolean).join("\n"));
+      } else if (choice === CHANGE.value || reason.trim() !== "") {
+        // Words typed next to "agree" are changes to make first.
+        yield* change(`change-${turn}`, reason);
+      } else {
+        reply = "";
+        break;
       }
-      // Words typed next to "post" are changes to make before posting.
-      if (choice === "change something" || reason.trim() !== "") {
-        yield* revise(`revise-${turn}`, reason);
-        written = undefined;
-        continue;
-      }
+    }
 
-      if (written === undefined) yield* write(`comments-${turn}`);
-      if (choice === "post as pending") {
-        pending = true;
-        continue;
-      }
-      for (let edit = 1; pending === undefined; edit++) {
-        const confirmed = yield* ask(`confirm-${turn}-${edit}`, {
-          kind: "comments",
-          title: `Submit the review of #${number} as ${MODE_NAMES[modeNow()]}?`,
-          links: [{ label: `#${number}`, url: pr.url }],
-          data: { body: commentText(written.comments) || "The review holds no comments." },
-          choices: [
-            submit,
-            "post as pending",
-            { value: "edit the comments", requireReason: true, description: "Say what to change." },
-          ],
-        });
-        if (Option.isNone(confirmed)) return yield* stop("the review's question was withdrawn");
-        const said = confirmed.value;
-        const words = said.reason?.trim() ?? "";
-        if (words !== "" && written.comments.length > 0) {
-          yield* write(`comments-${turn}-${edit}`, words);
-        } else if (said.choice !== "edit the comments") {
-          pending = said.choice === "post as pending";
+    // ---- The draft, as a pending review ----
+
+    const Draft = Schema.Struct({ id: Schema.Number, url: Schema.String });
+    const Drafted = Schema.Struct({ reviewId: Schema.Number });
+    let draft: typeof Draft.Type | null = null;
+    for (let turn = 1; ; turn++) {
+      if (comments() > 0) {
+        const { value } = yield* review(
+          `draft-${turn}`,
+          Drafted,
+          "Draft the review as a **pending** review on the PR, which only the user can see. Never submit it: they do that.",
+          data("The agreed triage", numbered()),
+          draftRules,
+          `Create it in one call, \`gh api ${pr.api} --input <file>\`, with \`commit_id\` set to \`${pr.head}\`, the \`body\`, \`comments[]\` of \`{path, line, side, body}\`, and no \`event\`. GitHub allows the user one pending review per PR. One that is there already holds either notes this triage covers or your last draft, which they may have edited: read it, carry over what they wrote, then delete it. Return the new review's ID.`,
+        );
+        // The draft must be what you will be asked to submit: unsent, and about the commit reviewed.
+        draft = yield* step(
+          `drafted-${turn}`,
+          { returns: Draft, retry: RETRY },
+          Effect.gen(function* () {
+            const made = JSON.parse(yield* gh(project, "api", `${pr.api}/${value.reviewId}`));
+            if (made.state === "PENDING" && made.commit_id === pr.head) {
+              return { id: made.id, url: made.html_url };
+            }
+            return yield* Effect.fail(
+              new Error(`Review ${made.id} is ${made.state} on ${made.commit_id}, not a draft.`),
+            );
+          }),
+        );
+      } else {
+        if (draft !== null) {
+          const discard = gh(project, "api", "-X", "DELETE", `${pr.api}/${draft.id}`);
+          yield* step(`discard-${turn}`, { returns: Schema.Void }, Effect.ignore(discard));
+          draft = null;
         }
+        if (mode() !== "APPROVE") return yield* stop("the review holds nothing to post");
       }
+
+      const submit = `submit: ${MODES[mode()]}`;
+      const answer = yield* ask(`submit-${turn}`, {
+        kind: "review",
+        title: `Submit the review of ${pr.name}?`,
+        links: draft === null ? links : [{ label: "The pending review", url: draft.url }, ...links],
+        data: {
+          body:
+            draft === null
+              ? "It holds no comments."
+              : `${comments()} comment${comments() === 1 ? " is" : "s are"} waiting on GitHub as a pending review. Read and edit them there. ${reply}`.trim(),
+        },
+        choices: [
+          submit,
+          { value: "leave it", description: "I submit it from GitHub myself, or not at all." },
+          CHANGE,
+        ],
+      });
+      const { choice, reason = "" } = Option.getOrElse(answer, () => ({
+        choice: "leave it",
+        reason: "",
+      }));
+      if (choice === "leave it") {
+        return { url: draft?.url ?? input.pr, mode: mode(), submitted: false };
+      }
+      if (choice === submit && reason.trim() === "") break;
+      yield* change(`change-draft-${turn}`, reason);
     }
 
-    // ---- Post ----
+    // ---- Submit ----
 
-    const { comments } = written;
-    const mode = modeNow();
-    const anchored = comments.filter(({ path, line }) => path !== null && line !== null);
-    const body = comments
-      .filter((comment) => !anchored.includes(comment))
-      .map((comment) => comment.body)
-      .join("\n\n");
-    if (comments.length === 0 && (pending || mode !== "APPROVE")) {
-      return yield* stop("the review holds nothing to post");
-    }
-
-    const reviews = `repos/${owner}/${repo}/pulls/${number}/reviews`;
-    if (pr.pending !== null) {
-      // GitHub allows one pending review each. Its comments live on here, as notes.
-      const { id } = pr.pending;
-      yield* step(
-        "replace-pending",
-        { returns: Schema.Void },
-        gh(project, "api", "-X", "DELETE", `${reviews}/${id}`).pipe(
-          Effect.catch((error) =>
-            error.message.includes("404") ? Effect.void : Effect.fail(error),
-          ),
-          Effect.asVoid,
-        ),
-      );
-    }
+    const event = mode();
     const url = yield* step(
-      "post",
+      "submit",
       { returns: Schema.String },
-      command("gh", ["api", reviews, "--input", "-", "--jq", ".html_url"], {
-        cwd: project,
-        input: JSON.stringify({
-          commit_id: pr.head,
-          body,
-          comments: anchored.map((comment) => ({
-            path: comment.path,
-            line: comment.line,
-            side: comment.side,
-            ...(comment.startLine === null || comment.startLine === comment.line
-              ? {}
-              : { start_line: comment.startLine, start_side: comment.side }),
-            body: comment.body,
-          })),
-          ...(pending ? {} : { event: mode }),
-        }),
+      Effect.gen(function* () {
+        if (draft === null) {
+          const approval = JSON.stringify({ commit_id: pr.head, event });
+          const args = ["api", pr.api, "--input", "-", "--jq", ".html_url"];
+          return yield* command(project, "gh", args, approval);
+        }
+        const state = yield* gh(project, "api", `${pr.api}/${draft.id}`, "--jq", ".state");
+        // Already submitted, by an earlier try of this step or by you on GitHub.
+        if (state !== "PENDING") return draft.url;
+        const send = ["api", `${pr.api}/${draft.id}/events`, "-f", `event=${event}`];
+        return yield* gh(project, ...send, "--jq", ".html_url");
       }),
     );
-    return { url, mode, pending };
+    return { url, mode: event, submitted: true };
   }),
 );

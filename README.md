@@ -136,7 +136,7 @@ Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/pr`, and [`/mattpocock-skills
 
 ## T3 Code workflows
 
-Four of the deprecated skills, rebuilt as [T3 Code](https://github.com/pingdotgg/t3code) workflows. The workflow runs the loops, limits, and merge checks as code, so a run survives a restart. Agents do the work that needs judgement, each in a thread you can open.
+Four of the deprecated skills, rebuilt as [T3 Code](https://github.com/pingdotgg/t3code) workflows. A workflow carries the loops, limits, and merge checks, so a run survives a restart. Agents do the work that needs judgement, each in a thread you can open.
 
 ### Set up
 
@@ -160,28 +160,30 @@ t3 workflow start work-on --key auth-spec \
   --input '{"project": "/home/me/app", "work": "https://github.com/me/app/issues/12", "ship": true}'
 ```
 
-Questions and reports appear on the Workflows page.
+Questions and reports appear on the Workflows page. A run waits there for your answer, for as long as it takes unless noted below. To talk a question through first, open the thread shown with it.
 
 #### [`polish`](workflows/work-on.ts)
 
-Reviews, QAs, and fixes a branch in rounds until a round finds nothing serious to fix, then simplifies, deslops, and squashes it.
+Reviews, QAs, and fixes a branch in rounds until a round finds nothing serious to fix. Then it asks you about the fixes it couldn't decide, with a choice for each candidate, and makes the ones you pick. Last, it simplifies, deslops, and squashes the branch. A question you don't answer within two days stays open in the report.
 
 Input: `checkout`, the branch's working tree. Optional: `project`, `base`, `spec`, `quick`, `model`.
 
 #### [`review-pr`](workflows/review-pr.ts)
 
-Reviews a PR, asks you to agree the triage, then posts the review, pending or submitted.
+Reviews a PR and asks you to agree the triage. Then it drafts the comments as a pending review, which only you can see on GitHub, and asks whether to submit it.
 
 Input: `pr` (its URL) and `project`. Optional: `passes` (`code-review`, `spec-review`, `qa`), `notes`, `model`.
 
 #### [`ship-it`](workflows/work-on.ts)
 
-Merges a PR without human review when it is ready and a judge rules out every reason to hold it.
+Waits for a PR's checks, then merges it without human review when it is ready and a judge rules out every reason to hold it.
 
 Input: `pr` (its URL) and `project`. Optional: `checkout`, `evidence`, `dryRun`, `comment`, `model`.
 
 #### [`work-on`](workflows/work-on.ts)
 
-Takes a spec or its tickets through implementation, `polish`, and a PR, with up to four work items at a time. With `ship`, it gets each PR's checks passing, merges it through `ship-it`, and starts the tickets it unblocks.
+Takes a spec or its tickets through implementation, `polish`, and a PR. With `ship`, it gets each PR's checks passing and merges it through `ship-it`. A ticket blocked by another starts once that one's PR merges, whether `ship-it` merges it or you do within 30 days.
 
 Input: `project` and `work` (links, paths, or text). Optional: `base`, `noPr`, `ship`, `quick`, `model`.
+
+Across every run on the server, at most four tickets or polish rounds are worked on at once.
