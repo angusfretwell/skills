@@ -1,5 +1,7 @@
 # Ingest
 
+Run this only in a shell where both the wiki and the notes are directories. Over MCP, leave captures in `Inbox/` for the nightly run.
+
 Read [`pages.md`](pages.md) first, and follow it for every page you touch.
 
 1. Note the start time in ISO 8601 with its offset, such as `2026-01-31T03:00:00+11:00`. Find the start time of the last ingest in `log.md`.

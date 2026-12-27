@@ -3,7 +3,7 @@ name: wiki
 description: The agent wiki, a shared memory of the user's projects, people and past decisions. Use to look up context before a decision, to capture something durable you learned (a decision, a gotcha, a correction from the user), or to ingest or lint the wiki.
 ---
 
-The **wiki** is a folder of interlinked markdown pages, shared by every agent that works for the user. Knowledge that lives only in your context is lost when the session ends; the wiki is how it reaches the next one.
+The **wiki** is an Obsidian vault of interlinked pages, shared by every agent that works for the user. Knowledge that lives only in your context is lost when the session ends; the wiki is how it reaches the next one.
 
 Your instructions say where it is: a directory, or the MCP tools that reach it. If they don't, ask the user. Paths here are relative to its root.
 
@@ -41,7 +41,7 @@ Ingest won't have your session, so make the file stand alone. Say where each fac
 
 ### Ingest
 
-Turn `Inbox/` and changed notes into pages. It runs nightly or when the user asks, and needs a shell where both the wiki and the notes are directories. Follow [`references/ingest.md`](references/ingest.md).
+Turn `Inbox/` and changed notes into pages. It runs nightly or when the user asks, and needs a shell. Follow [`references/ingest.md`](references/ingest.md).
 
 ### Lint
 
