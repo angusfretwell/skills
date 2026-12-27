@@ -52,7 +52,7 @@ Depends on `/humanize`. Shapes adapted from [`/show-me`](https://github.com/huma
 
 Gives your agents a shared memory in an Obsidian vault. They check it before decisions and save what they learn to its inbox. Ask for an ingest to turn the inbox and your changed notes into dated pages, or a lint to repair the pages; both can run on a schedule.
 
-Put the vault's location in your global instructions, as for `/notes`. Ingest needs both vaults as directories.
+Put the vault's location in your global instructions, as for `/notes`.
 
 ### Engineering
 
