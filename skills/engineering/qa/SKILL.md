@@ -1,5 +1,5 @@
 ---
-name: browser-qa
+name: qa
 description: QA a change by launching it and driving the affected flows in a real browser. Use when asked to QA, browser-test, or confirm a change works in the running app.
 ---
 
