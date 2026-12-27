@@ -16,7 +16,7 @@ Read [`pages.md`](pages.md) first, and follow it for every page you touch.
 
 3. Work through the sources one at a time. Update every page a source affects, not only the most obvious one, and create the pages it calls for.
    - **Inbox file**: remove any secret it holds, move it to `Raw/` once its pages are updated, and cite it there.
-   - **Note**: leave it unedited where it is. Cite it with a link and the date you read it, without copying its text: `[<title>](obsidian://open?vault=<notes vault name>&file=<URL-encoded path>) (read YYYY-MM-DD)`.
+   - **Note**: leave it unedited where it is. Cite it with a link and the date you read it, without copying its text: `[<title>](obsidian://open?vault=<notes vault name>&file=<URL-encoded path>) (read YYYY-MM-DD)`. Take the vault name from the note links already in `Pages/`; if there are none, ask the user.
 
 4. Update `index.md` for every page you created, renamed or changed the subject of.
 
