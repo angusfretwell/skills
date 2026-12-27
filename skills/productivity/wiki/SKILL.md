@@ -35,7 +35,7 @@ If the answer you build is worth keeping, capture it and say so in your reply.
 
 ### Capture
 
-When you learn something durable (a decision, a user correction, a subagent's finding), write one short file, `Inbox/YYYY-MM-DD-<short-title>.md`, then go back to your task and leave the pages to ingest.
+When you learn something durable, a subagent's findings included, write one short file, `Inbox/YYYY-MM-DD-<short-title>.md`, then go back to your task and leave the pages to ingest.
 
 Ingest won't have your session, so make the file stand alone. Say where each fact came from and when it was true: a date, or for code the commit (`owner/repo@abc1234`).
 

@@ -1,7 +1,5 @@
 # Writing pages
 
-"What belongs here" in `SKILL.md` decides what goes on a page. These rules decide how.
-
 ## Write history, not the present
 
 The wiki can't keep up with the code, so a page records what was true and when.
@@ -47,18 +45,18 @@ One or two sentences saying what this is.
 ```
 
 - Name the file with the page's readable title, `Storefront.md`, so `[[Storefront]]` resolves. Obsidian shows the filename as the title, so start with the summary rather than a `#` heading.
-- `aliases` holds other names people use for it. `repos` is for projects with code, and is how a session finds the page for the repo it's in.
+- `aliases` holds other names people use for it. `repos` is for projects with code.
 - `updated` is the date the page's content last changed.
 - Link the first mention of anything that has a page.
 - Put no blank lines between headings, paragraphs and lists. Tables and callouts need one before them.
 
 ## Decisions
 
-A decision goes under `## Decisions` on the page it affects, newest first, as the date, the choice and the reason. When it affects several pages, it gets its own `decision` page, linked from each.
+A decision goes under `## Decisions` on the page it affects, newest first, as the date, the choice and the reason. When it affects several pages, it gets its own `decision` page, and each of them links to that page instead of repeating the decision.
 
 ## Ideas
 
-An idea stays while nothing else records it. Date it, and remove it once it's built, ticketed or turned down. If it was turned down for a reason worth keeping, that's a decision.
+An idea stays while nothing else records it. Remove it once it's built, ticketed or turned down. If it was turned down for a reason worth keeping, that's a decision.
 
 ## Sources
 
