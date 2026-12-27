@@ -23,7 +23,7 @@
     },
     {
       "name": "emil",
-      "displayName": "Emil Kowalski",
+      "displayName": "emilkowalski/skills",
       "source": {
         "source": "url",
         "url": "https://github.com/emilkowalski/skills.git"
