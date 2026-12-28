@@ -1,7 +1,7 @@
-import { askAll, LEAVE } from "./questions.ts";
-import { brief, data, gh, inside, Model, RETRY, sections } from "./shared.ts";
+import { askAll } from "./questions.ts";
+import { agent, data, gh, inside, LEAVE, Model, paragraphs, RETRY, sections } from "./shared.ts";
 
-const { agent, pullRequests, step, subject, title, workflow } = T3;
+const { pullRequests, step, subject, title, workflow } = T3;
 
 const Ground = Schema.Struct({
   ruledOut: Schema.Boolean,
@@ -117,7 +117,7 @@ export const shipIt = workflow(
 
     const { value: ruling } = yield* agent("judge", {
       ...inside({ project, checkout, model: input.model }),
-      brief: brief(
+      brief: paragraphs(
         judgeRules,
         `The PR is ${input.pr}, at head commit \`${head}\`. Stay read-only. Your checkout may be on another commit, so fetch the head and read files with \`git show ${head}:<path>\`.`,
         "Take evidence from the PR's body, comments, and checks, and from any spec they link. Take outputs only, and leave the author's reasoning and confidence with the author.",
@@ -136,7 +136,7 @@ export const shipIt = workflow(
         ({ at, concern, check }) => `${name}, ${at}: ${concern} To clear it: ${check}`,
       ),
     );
-    const ruled = [
+    const ruled = paragraphs(
       `**${holds.length === 0 ? "Merge" : "Hold"}** at ${head}`,
       sections([
         ["### Holds", holds.map((hold) => `- ${hold}`)],
@@ -148,7 +148,7 @@ export const shipIt = workflow(
         ],
         ["### Follow-ups", ruling.followUps.map((item) => `- ${item}`)],
       ]),
-    ].join("\n\n");
+    );
 
     if (input.comment) {
       yield* step("comment", { returns: Schema.Void }, pullRequests.comment(pr, ruled));
@@ -216,7 +216,7 @@ export const shipIt = workflow(
     if (merge.outcome === "failed") return { outcome: "refused", detail: [merge.reason], report };
 
     const landed = yield* pullRequests.wait("merged", pr, { until: "merged", timeout: "3 hours" });
-    const isMerged = Option.isSome(landed) && landed.value.state === "merged";
+    const isMerged = Option.exists(landed, ({ state }) => state === "merged");
 
     return isMerged
       ? { outcome: "merged", detail: ruling.followUps, report }

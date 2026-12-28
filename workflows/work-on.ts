@@ -1,22 +1,22 @@
 // T3 Code runs each top-level file separately, so a workflow that two of them load registers twice.
 // That is why polish, ship-it and questions are in lib/, and only this file imports them.
 import { polishAndAsk, reportOf } from "./lib/polish.ts";
-import { askAll, LEAVE, type PullRequest } from "./lib/questions.ts";
+import { askAll, type PullRequest } from "./lib/questions.ts";
 import {
-  brief,
+  agent,
   busy,
   data,
   defaultBranch,
-  gh,
   inside,
+  LEAVE,
   Model,
-  PATIENCE,
+  paragraphs,
   RETRY,
   sections,
 } from "./lib/shared.ts";
 import { shipIt } from "./lib/ship-it.ts";
 
-const { agent, invoke, pullRequests, step, stop, subject, title, workflow } = T3;
+const { invoke, pullRequests, step, stop, subject, title, workflow } = T3;
 
 const UNBLOCK_TRIES = 4;
 
@@ -90,9 +90,8 @@ const workOnItem = workflow(
         project,
         workspace: { type: "worktree", baseRef: `origin/${base}`, startFromOrigin: true },
         model,
-        ...PATIENCE,
         timeout: "8 hours",
-        brief: brief(
+        brief: paragraphs(
           `Implement this work item in your worktree, on the branch it is on. This thread leads the work item: you will be asked here to make its review's fixes, open its PR, and get its checks passing.\n\n# ${item.id}: ${item.title}\n\n${item.spec}`,
           "Use `/mattpocock-skills:tdd` where possible. The seams the spec names count as agreed; where it names none, pick them and report your choice. Run typechecking and single test files regularly, and the full test suite once at the end. Commit everything to the branch per `/commit`. Don't push, and don't open a PR.",
           "Return `done`, the root of your worktree in `checkout`, its `branch`, and a `summary` that names the seams you picked. When you can't finish, set `done` to false and say why in `summary`.",
@@ -127,8 +126,7 @@ const workOnItem = workflow(
           const { open, report: polishReport } = reportOf(soFar, input.quick);
           const { value } = yield* agent(`pr-${turn}`, {
             thread: lead,
-            ...PATIENCE,
-            brief: brief(
+            brief: paragraphs(
               pr === undefined
                 ? `Run \`/pr\` for the branch checked out at \`${checkout}\`, against \`${base}\`. Open it ${open ? "as a draft, because its polish left something open" : "ready for review"}. Return its URL.`
                 : `Push the branch's new commits to ${pr.url}, then run \`/pr\` to bring its title and body up to date. Leave it a draft. Return its URL.`,
@@ -162,7 +160,7 @@ const workOnItem = workflow(
         const now = yield* pullRequests.read({ project, url });
         const canLeaveDraft = !open && now.state === "open" && now.isDraft;
 
-        if (canLeaveDraft) yield* gh(checkout, "pr", "ready", url);
+        if (canLeaveDraft) yield* pullRequests.act({ project, url }, "ready");
 
         return now.state;
       }),
@@ -207,8 +205,7 @@ const workOnItem = workflow(
           const { value } = yield* busy(
             agent(`unblock-${n}`, {
               thread: lead,
-              ...PATIENCE,
-              brief: brief(
+              brief: paragraphs(
                 `${url} doesn't merge yet: its checks are ${checks}, and it is ${mergeability}. Work in \`${checkout}\`, and read the failures with \`gh pr checks\` and \`gh run view <run-id> --log-failed\`.`,
                 words !== "" && `You were stuck, and the user said what to do:\n\n${words}`,
                 unblockRules,
@@ -320,7 +317,7 @@ workflow(
 
     const mapped = yield* agent("map", {
       ...inside({ project, checkout: project, model }),
-      brief: brief(
+      brief: paragraphs(
         `Split this work into work items. Change nothing.\n\n${input.work}`,
         `Each ticket is one work item, with the spec as context when there is one. A spec without tickets is one work item.
 
@@ -346,6 +343,7 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
     // #region Start each item once its blockers have merged
 
     const reports = new Map<string, Effect.Effect<typeof ItemReport.Type>>();
+    const merges = new Map<string, Effect.Effect<boolean>>();
     const mergedWhileWaiting = new Set<string>();
 
     for (const item of items) {
@@ -359,28 +357,11 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
 
         const unmerged = yield* Effect.all(
           item.blockedBy.map((id) =>
-            Effect.gen(function* () {
-              const { outcome, pr: url } = yield* reports.get(id);
-              if (outcome === "merged") return undefined;
-
-              if (url === undefined) return id;
-
-              const at = yield* pullRequests.wait(
-                `${item.id}/after/${id}`,
-                { project, url },
-                { until: "merged", timeout: "30 days" },
-              );
-              const isMerged = Option.isSome(at) && at.value.state === "merged";
-              if (!isMerged) return id;
-
-              mergedWhileWaiting.add(id);
-
-              return undefined;
-            }),
+            Effect.map(merges.get(id), (isMerged) => (isMerged ? [] : [id])),
           ),
           { concurrency: "unbounded" },
         );
-        const blockers = [...item.waitingOn, ...unmerged.filter((id) => id !== undefined)];
+        const blockers = [...item.waitingOn, ...unmerged.flat()];
         if (blockers.length > 0) {
           return unstarted("blocked", `Waiting for ${blockers.join(", ")} to merge.`);
         }
@@ -400,7 +381,26 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
           : unstarted("failed", `${ended.outcome}: ${ended.reason}`);
       });
 
-      reports.set(item.id, yield* Effect.cached(chain));
+      const report = yield* Effect.cached(chain);
+      const merge = Effect.gen(function* () {
+        const { outcome, pr: url } = yield* report;
+        if (outcome === "merged") return true;
+
+        if (url === undefined) return false;
+
+        const at = yield* pullRequests.wait(
+          `${item.id}/merged`,
+          { project, url },
+          { until: "merged", timeout: "30 days" },
+        );
+        const isMerged = Option.exists(at, ({ state }) => state === "merged");
+        if (isMerged) mergedWhileWaiting.add(item.id);
+
+        return isMerged;
+      });
+
+      reports.set(item.id, report);
+      merges.set(item.id, yield* Effect.cached(merge));
     }
 
     const ends = yield* Effect.all(Object.fromEntries(reports), { concurrency: "unbounded" });
@@ -417,36 +417,24 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
 
     // #region Report
 
-    const lines = Object.entries(done).map(
-      ([id, { outcome, reasons, pr, branch, needsYou: needs }]) => {
-        const at = pr ?? (branch === undefined ? "" : `\`${branch}\``);
-        const why = reasons.map((reason) => `- ${outcome}: ${reason}`);
+    const lines = Object.entries(done).map(([id, { outcome, reasons, pr, branch, needsYou }]) => {
+      const at = pr ?? (branch === undefined ? "" : `\`${branch}\``);
+      const why = reasons.map((reason) => `- ${outcome}: ${reason}`);
 
-        return {
-          line: `- ${[id, outcome, at].filter(Boolean).join(", ")}`,
-          id,
-          at,
-          all: [...why, ...needs],
-        };
-      },
-    );
+      return {
+        line: `- ${[id, outcome, at].filter(Boolean).join(", ")}`,
+        heading: `### ${id} ${at}`.trim(),
+        needs: [...why, ...needsYou],
+      };
+    });
+    const needs = sections(lines.map((item) => [item.heading, item.needs]));
 
     return {
       items: done,
-      report: [
+      report: paragraphs(
         lines.map(({ line }) => line).join("\n"),
-        sections([
-          [
-            "## Needs you",
-            lines
-              .filter(({ all }) => all.length > 0)
-              .flatMap(({ id, at, all }) => [`### ${id} ${at}`.trim(), "", ...all, ""]),
-          ],
-        ]),
-      ]
-        .filter(Boolean)
-        .join("\n\n")
-        .trim(),
+        needs !== "" && `## Needs you\n\n${needs}`,
+      ),
     };
 
     // #endregion

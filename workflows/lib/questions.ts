@@ -3,8 +3,6 @@ const { ask, cancel, invoke, pullRequests, runs, step, title, withdraw, workflow
 type Question = Parameters<typeof ask>[1];
 export type PullRequest = { readonly project: string; readonly url: string };
 
-export const LEAVE = "leave it";
-
 const watchPr = workflow(
   "watch-pr",
   {

@@ -1,29 +1,31 @@
-import { askAll, LEAVE, type PullRequest } from "./questions.ts";
+import { askAll, type PullRequest } from "./questions.ts";
 import {
-  brief,
+  agent,
   busy,
   codeReview,
   command,
+  coversAll,
   data,
   defaultBranch,
   Finding,
   gh,
   git,
   inside,
+  LEAVE,
+  MERGE_FINDINGS,
   Model,
   namesAll,
-  Pass,
-  passBrief,
-  PATIENCE,
+  paragraphs,
   QA,
   RETRY,
+  reviewPass,
   sections,
   specReview,
   Thread,
   where,
 } from "./shared.ts";
 
-const { agent, invoke, step, stop, title, workflow } = T3;
+const { invoke, step, stop, title, workflow } = T3;
 
 const ASK_FROM_ROUND = 3;
 const FIX_SENSITIVE_THROUGH_ROUND = 5;
@@ -49,13 +51,9 @@ const Recorded = Schema.Struct({
 type Recorded = typeof Recorded.Type;
 
 const Triage = (found: ReadonlyArray<number>) =>
-  Schema.Struct({
-    entries: Schema.Array(Entry).check(
-      namesAll(found, (entries) => entries.flatMap(({ covers }) => covers)),
-    ),
-  });
+  Schema.Struct({ entries: Schema.Array(Entry).check(coversAll(found)) });
 
-const triageRules = `Merge findings that make the same claim into one entry whose \`covers\` lists every number it stands for. Every finding belongs to one entry. Then judge each entry on its face, whatever its pass called it.
+const triageRules = `${MERGE_FINDINGS} Then judge each entry on its face, whatever its pass called it.
 
 The **severity** is measured against the spec, or the intent the commits state when there is none:
 
@@ -180,8 +178,8 @@ const polishRounds = workflow(
       const scope = yield* agent("scope", {
         ...(input.lead === undefined
           ? { ...inside(place), title: `Polish ${branch}` }
-          : { thread: input.lead, ...PATIENCE }),
-        brief: brief(
+          : { thread: input.lead }),
+        brief: paragraphs(
           `Settle the scope for a polish of the branch checked out at \`${checkout}\`, before any reviewer reads it. It branched at \`${fixedPoint}\`. You will be asked to make the polish's fixes in this thread later.`,
           "1. Commit the uncommitted changes that belong to the branch's work per `/commit`, and leave the rest. When the two can't be separated cleanly, commit nothing. Name what you left in `uncommitted`, or return it empty.",
           input.spec === undefined
@@ -199,8 +197,7 @@ const polishRounds = workflow(
       return { ...scope.value, lead: scope.thread };
     });
 
-    const { lead, spec, uncommitted, live: visibleApp } = earlier ?? (yield* settle());
-    const live = visibleApp && !quick;
+    const { lead, spec, uncommitted, live } = earlier ?? (yield* settle());
     const specLine =
       spec === null
         ? "There is no spec, so judge the change against the intent its commits state."
@@ -254,8 +251,7 @@ const polishRounds = workflow(
       const ids = entries.map(({ id }) => id);
       const { value: fixes } = yield* agent(name, {
         thread: lead,
-        ...PATIENCE,
-        brief: brief(
+        brief: paragraphs(
           `Fix these findings on the branch checked out at \`${checkout}\`, whose change is \`${fixedPoint}..HEAD\`. Run every command there. Where one holds a \`decision\`, the user made it: follow it.`,
           ledgerLine(),
           carriedLine(),
@@ -273,7 +269,10 @@ const polishRounds = workflow(
             ? {
                 ...entry,
                 disposition: WONT_FIX,
-                reason: [entry.decision, reason].filter(Boolean).join(". It was left alone: "),
+                reason:
+                  entry.decision === null
+                    ? reason
+                    : `${entry.decision}. It was left alone: ${reason}`,
               }
             : entry,
         );
@@ -311,7 +310,7 @@ const polishRounds = workflow(
     let next: ReturnType<typeof reviewAfter> = {
       from: fixedPoint,
       effort: quick ? "medium" : "high",
-      qa: live,
+      qa: live && !quick,
     };
 
     if (earlier !== undefined) {
@@ -320,6 +319,8 @@ const polishRounds = workflow(
         ledger.filter(({ id }) => decided.includes(id)),
       );
       head = yield* headAt("decided-head");
+      if (head === start) return { ...earlier, ledger };
+
       next = reviewAfter(fixes, start, head);
     }
 
@@ -333,17 +334,16 @@ const polishRounds = workflow(
       const began = head;
 
       const pass = (name: string, passFrom: string, ...task: ReadonlyArray<string>) =>
-        agent(at(name), {
-          ...inside(place),
-          brief: passBrief(
-            { checkout, from: passFrom, to: head },
-            ...task,
-            specLine,
-            ledgerLine(),
-            carriedLine(),
-          ),
-          returns: Pass,
-        }).pipe(Effect.map(({ value }) => ({ name, ...value })));
+        reviewPass(
+          at(name),
+          name,
+          place,
+          { from: passFrom, to: head },
+          ...task,
+          specLine,
+          ledgerLine(),
+          carriedLine(),
+        );
 
       const passes = yield* Effect.all(
         [
@@ -368,19 +368,19 @@ const polishRounds = workflow(
         { concurrency: "unbounded" },
       );
 
-      for (const { name, problem, carry } of passes) {
-        if (problem !== null) problems.push(`Round ${round}, ${name}: ${problem}`);
-        if (carry !== null) carried.set(name, carry);
+      for (const { pass, problem, carry } of passes) {
+        if (problem !== null) problems.push(`Round ${round}, ${pass}: ${problem}`);
+        if (carry !== null) carried.set(pass, carry);
       }
 
       const found = passes
-        .flatMap(({ name, findings }) => findings.map((finding) => ({ pass: name, ...finding })))
+        .flatMap(({ pass, findings }) => findings.map((finding) => ({ pass, ...finding })))
         .map((finding, index) => ({ number: index + 1, ...finding }));
       if (found.length === 0) break;
 
       const triage = yield* agent(at("triage"), {
         ...inside(place),
-        brief: brief(
+        brief: paragraphs(
           `Triage what round ${round} of a polish found on the branch checked out at \`${checkout}\`. Change nothing.`,
           specLine,
           triageRules,
@@ -420,8 +420,7 @@ const polishRounds = workflow(
     const tidyFrom = earlier === undefined ? fixedPoint : start;
     const { value: tidy } = yield* agent("tidy", {
       thread: lead,
-      ...PATIENCE,
-      brief: brief(
+      brief: paragraphs(
         `Tidy the branch checked out at \`${checkout}\`, over the change \`${tidyFrom}..HEAD\`. Run every command there.`,
         `1. Run \`/simplify\` over that change, then commit per \`/commit\`.
 2. Run \`/deslop\` over it, then commit per \`/commit\`.
@@ -445,7 +444,7 @@ const polishRounds = workflow(
     const fixedClaims = handledHere
       .filter(({ disposition }) => disposition === "fix")
       .map(({ claim }) => `- ${claim}`);
-    const fixMessage = [tidy.fixSubject, fixedClaims.join("\n")].join("\n\n");
+    const fixMessage = `${tidy.fixSubject}\n\n${fixedClaims.join("\n")}`;
 
     // Built in one step and moved to in the next, so running either one twice changes nothing.
     const squashed = yield* step(
@@ -507,7 +506,7 @@ const polishRounds = workflow(
       lead,
       spec,
       uncommitted,
-      live: visibleApp,
+      live,
       ledger,
       problems,
       carried: Object.fromEntries(carried),
@@ -545,7 +544,7 @@ export const reportOf = (polished: Polished, quick = false) => {
   return {
     open: sorted("ask").length > 0 || problems.length > 0,
     needsYou,
-    report: [
+    report: paragraphs(
       [
         needsYou.length > 0 ? "The branch has items that need you." : "The branch is ready.",
         `${rounds} round${rounds === 1 ? "" : "s"}${rounds > 3 ? ", more than usual" : ""}.`,
@@ -562,9 +561,7 @@ export const reportOf = (polished: Polished, quick = false) => {
         ["## Won't fix", sorted(WONT_FIX).map((entry) => line(entry, entry.reason))],
         ["## Needs you", needsYou],
       ]),
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
+    ),
   };
 };
 

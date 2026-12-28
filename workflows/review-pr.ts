@@ -1,25 +1,25 @@
 import {
-  brief,
+  agent,
   codeReview,
   command,
+  coversAll,
   data,
   Finding,
   gh,
   git,
-  inside,
+  LEAVE,
+  MERGE_FINDINGS,
   Model,
-  namesAll,
-  Pass,
-  passBrief,
-  PATIENCE,
+  paragraphs,
   QA,
   RETRY,
+  reviewPass,
   sections,
   specReview,
   where,
 } from "./lib/shared.ts";
 
-const { workflow, step, agent, ask, stop, title, subject, pullRequests } = T3;
+const { workflow, step, ask, stop, title, subject, pullRequests } = T3;
 
 const PASSES = ["code-review", "spec-review", "qa"] as const;
 const MODES = { REQUEST_CHANGES: "request changes", COMMENT: "comment", APPROVE: "approve" };
@@ -43,14 +43,12 @@ type Entry = typeof Entry.Type;
 
 const Triage = (found: ReadonlyArray<number>) =>
   Schema.Struct({
-    entries: Schema.Array(Entry).check(
-      namesAll(found, (entries) => entries.flatMap(({ covers }) => covers)),
-    ),
+    entries: Schema.Array(Entry).check(coversAll(found)),
     mode: Schema.NullOr(Schema.Literals(Object.keys(MODES))),
     reply: Schema.String,
   });
 
-const triageRules = `Merge findings that make the same claim into one entry whose \`covers\` lists every number it stands for. Every finding belongs to one entry. Compare each with the PR's existing review threads, and name in \`raisedBy\` who already raised one that repeats a thread.
+const triageRules = `${MERGE_FINDINGS} Compare each with the PR's existing review threads, and name in \`raisedBy\` who already raised one that repeats a thread.
 
 Judge each entry on its face, from what it claims and what you already know, and give it a \`disposition\`:
 
@@ -143,8 +141,7 @@ workflow(
       project,
       workspace: { type: "worktree", baseRef: pr.head },
       model: input.model,
-      ...PATIENCE,
-      brief: brief(
+      brief: paragraphs(
         `You are reviewing ${input.pr} for the user, who decides at the end whether to submit your review. Its commits are \`${pr.base}..${pr.head}\`, and your worktree is checked out at its head. Leave the worktree's files and HEAD as they are, because other agents read them too.`,
         "Read the PR's title, body, and every existing review thread. Return your worktree's root in `checkout`, and in `qa` whether a browser test applies: the app is browser-driven, and the diff touches something a user sees. When the code can't settle it, it applies.",
       ),
@@ -152,22 +149,17 @@ workflow(
     });
 
     const { checkout, qa } = reviewer.value;
-    const over = { checkout, from: pr.base, to: pr.head };
+    const place = { project, checkout, model: input.model };
+    const range = { from: pr.base, to: pr.head };
     const tasks = {
-      "code-review": codeReview("high", over),
+      "code-review": codeReview("high", range),
       "spec-review": specReview(pr.base),
       qa: QA,
     };
 
     const passes = input.passes ?? PASSES.filter((pass) => pass !== "qa" || qa);
     const results = yield* Effect.all(
-      passes.map((pass) =>
-        agent(`pass-${pass}`, {
-          ...inside({ project, checkout, model: input.model }),
-          brief: passBrief(over, tasks[pass]),
-          returns: Pass,
-        }).pipe(Effect.map(({ value }) => ({ pass, ...value }))),
-      ),
+      passes.map((pass) => reviewPass(`pass-${pass}`, pass, place, range, tasks[pass])),
       { concurrency: "unbounded" },
     );
 
@@ -182,7 +174,7 @@ workflow(
     const triaged = Triage(found.map(({ number }) => number));
 
     const review = <A, I>(name: string, returns: Schema.Codec<A, I>, ...parts: Array<string>) =>
-      agent(name, { thread: reviewer.thread, brief: brief(...parts), returns, ...PATIENCE });
+      agent(name, { thread: reviewer.thread, brief: paragraphs(...parts), returns });
 
     const inOrder = (entries: ReadonlyArray<Entry>) =>
       DISPOSITIONS.flatMap((kind) => entries.filter(({ disposition }) => disposition === kind));
@@ -197,6 +189,7 @@ workflow(
     let entries = inOrder(first.value.entries);
     let chosen = first.value.mode;
     let reply = first.value.reply;
+    let redraft = true;
 
     const numbered = () => entries.map((entry, index) => ({ id: index + 1, ...entry }));
     const mode = () => {
@@ -213,7 +206,7 @@ workflow(
     };
     const comments = () => entries.filter(({ disposition }) => disposition !== "drop").length;
     const triage = () =>
-      [
+      paragraphs(
         reply,
         `Reviewed with ${passes.join(", ")}. ${entries.length} finding${entries.length === 1 ? "" : "s"}, so I'd **${MODES[mode()]}**.`,
         ...results.flatMap(({ pass, problem }) =>
@@ -239,22 +232,21 @@ workflow(
             ];
           }),
         ),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      );
 
     const change = Effect.fn(function* (name: string, words: string) {
       const changed = yield* review(
         name,
-        triaged,
+        Schema.Struct({ ...triaged.fields, redraft: Schema.Boolean }),
         `The user read your triage and said:\n\n${words}`,
         data("The triage they read, by the numbers they saw", numbered()),
-        "Apply it and return the whole triage again, unchanged where they didn't touch it. A new note is an entry with `note` set and `covers` empty. Set `mode` only when they asked for one. When they asked for an explanation, give it in `reply`; otherwise say there what changed.",
+        "Apply it and return the whole triage again, unchanged where they didn't touch it. A new note is an entry with `note` set and `covers` empty. Set `mode` only when they asked for one. When they asked for an explanation, give it in `reply`; otherwise say there what changed. Set `redraft` to false only when every comment on the pending review and its body stay as they are, as when they asked only for an explanation or another mode.",
       );
 
       entries = inOrder(changed.value.entries);
       chosen = changed.value.mode ?? chosen;
       reply = changed.value.reply;
+      redraft = changed.value.redraft;
     });
 
     // #endregion
@@ -266,12 +258,12 @@ workflow(
     let draft: typeof Draft.Type | null = null;
 
     for (let turn = 1; ; turn++) {
-      if (comments() > 0) {
+      const stillDrafted = draft !== null && !redraft;
+      if (comments() > 0 && !stillDrafted) {
         const { value } = yield* review(
           `draft-${turn}`,
           Drafted,
-          "Draft the review as a **pending** review on the PR, which only the user can see. Never submit it: they do that.",
-          data("Your triage", numbered()),
+          "Draft the review from the triage you just returned, as a **pending** review on the PR, which only the user can see. Never submit it: they do that.",
           draftRules,
           `Create it in one call, \`gh api ${pr.api} --input <file>\`, with \`commit_id\` set to \`${pr.head}\`, the \`body\`, \`comments[]\` of \`{path, line, side, body}\`, and no \`event\`. GitHub allows the user one pending review per PR. One that is there already holds either notes this triage covers or your last draft, which they may have edited: read it, carry over what they wrote, then delete it. Return the new review's ID.`,
         );
@@ -292,7 +284,7 @@ workflow(
             return { id: made.id, url: made.html_url };
           }),
         );
-      } else if (draft !== null) {
+      } else if (comments() === 0 && draft !== null) {
         const discard = gh(project, "api", "-X", "DELETE", `${pr.api}/${draft.id}`);
         yield* step(`discard-${turn}`, { returns: Schema.Void }, Effect.ignore(discard));
         draft = null;
@@ -306,13 +298,11 @@ workflow(
         title: postable ? `Submit the review of ${pr.name}?` : `Nothing to post on ${pr.name}`,
         links: draft === null ? links : [{ label: "The pending review", url: draft.url }, ...links],
         data: {
-          body: [
+          body: paragraphs(
             draft !== null &&
               `${comments()} comment${comments() === 1 ? " is" : "s are"} waiting on GitHub as a pending review. Read and edit them there.`,
             triage(),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
+          ),
         },
         choices: [
           ...(postable ? [submit] : []),
@@ -322,19 +312,15 @@ workflow(
             description:
               "Move findings by number, add notes, change the mode or a comment, or ask about one.",
           },
-          { value: "leave it", description: "I submit it from GitHub myself, or not at all." },
+          { value: LEAVE, description: "I submit it from GitHub myself, or not at all." },
         ],
       });
 
-      const { choice, reason = "" } = Option.getOrElse(answer, () => ({
-        choice: "leave it",
-        reason: "",
-      }));
-
-      if (choice === "leave it") {
+      if (Option.isNone(answer) || answer.value.choice === LEAVE) {
         return { url: draft?.url ?? input.pr, mode: mode(), submitted: false };
       }
 
+      const { choice, reason = "" } = answer.value;
       if (choice === submit && reason.trim() === "") break;
 
       yield* change(`change-${turn}`, reason);
