@@ -66,7 +66,7 @@ The **disposition**, with a one-line \`reason\`:
 - **fix**: valid, and fixed this round. When it is a bug an earlier round fixed, back by a new route, that fix was too shallow: name it in \`why\`, with the cause the two share.
 - **won't fix**: invalid, or the change costs more than it earns. So is a finding whose fix would undo an earlier round's: the earlier fix stands, so name it.
 - **defer**: valid, but separate work.
-- **ask**: the fix is a one-way door, as \`/merge-risk\` defines it, and you lack a strong case for which way to go.
+- **ask**: the fix is a one-way door, as \`/angus:merge-risk\` defines it, and you lack a strong case for which way to go.
 
 Give every blocker, should and ask its candidate fixes in \`candidates\`, one line each and your recommendation first. Set \`sensitive\` on a bug in security, auth, permissions, data loss, or concurrency.`;
 
@@ -87,7 +87,7 @@ const fixRules = `- Confirm each finding holds before you change code.
 - Fix the class: find the same bug elsewhere in the code the branch changes and fix those instances too. Return any instance outside it in \`noted\`, unfixed.
 - Trace every path into the code you change and run the tests that cover it, so the fix lands no regression.
 - When the findings fall into groups that touch different files, you may give each group to its own sub-agent.
-- Commit per \`/commit\`.
+- Commit per \`/angus:commit\`.
 
 Return every finding's id, in \`fixed\` or in \`leftAlone\` with the reason. Then give the \`reach\` of the fixes to blockers and shoulds together, the widest that applies:
 
@@ -181,7 +181,7 @@ const polishRounds = workflow(
           : { thread: input.lead }),
         brief: paragraphs(
           `Settle the scope for a polish of the branch checked out at \`${checkout}\`, before any reviewer reads it. It branched at \`${fixedPoint}\`. You will be asked to make the polish's fixes in this thread later.`,
-          "1. Commit the uncommitted changes that belong to the branch's work per `/commit`, and leave the rest. When the two can't be separated cleanly, commit nothing. Name what you left in `uncommitted`, or return it empty.",
+          "1. Commit the uncommitted changes that belong to the branch's work per `/angus:commit`, and leave the rest. When the two can't be separated cleanly, commit nothing. Name what you left in `uncommitted`, or return it empty.",
           input.spec === undefined
             ? "2. Find the spec: issue references in the commit messages, the open PR, or a spec file matching the branch under `docs/`, `specs/`, or `.scratch/`. Return in `spec` where it is and what it asks for, or null when none turns up."
             : `2. Read the spec and return in \`spec\` where it is and what it asks for. The caller gave it as:\n\n${input.spec}`,
@@ -422,15 +422,15 @@ const polishRounds = workflow(
       thread: lead,
       brief: paragraphs(
         `Tidy the branch checked out at \`${checkout}\`, over the change \`${tidyFrom}..HEAD\`. Run every command there.`,
-        `1. Run \`/simplify\` over that change, then commit per \`/commit\`.
-2. Run \`/deslop\` over it, then commit per \`/commit\`.
+        `1. Run \`/simplify\` over that change, then commit per \`/angus:commit\`.
+2. Run \`/angus:deslop\` over it, then commit per \`/angus:commit\`.
 3. When the commits since \`${start}\` changed anything, run the checks that cover them. Fix each failure they caused, and commit.`,
         uncommitted !== "" && `Leave these changes uncommitted:\n\n${uncommitted}`,
         earlier !== undefined &&
           earlier.failures.length > 0 &&
           data("Checks that failed last time, to return again if they still do", earlier.failures),
         ledgerLine(),
-        "Return in `failures` each check you couldn't get to pass, but not one that already failed before the branch's polish. The history is squashed afterwards, so also write two commit messages per `/commit`: `fixSubject`, a `fix` subject line for everything the ledger holds as fix that was fixed since that commit, and `refactorMessage`, a whole `refactor` message for what you changed here.",
+        "Return in `failures` each check you couldn't get to pass, but not one that already failed before the branch's polish. The history is squashed afterwards, so also write two commit messages per `/angus:commit`: `fixSubject`, a `fix` subject line for everything the ledger holds as fix that was fixed since that commit, and `refactorMessage`, a whole `refactor` message for what you changed here.",
       ),
       returns: Schema.Struct({
         failures: Schema.Array(Schema.String),

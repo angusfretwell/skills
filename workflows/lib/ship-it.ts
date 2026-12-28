@@ -26,7 +26,7 @@ const Ruling = Schema.Struct({
 
 const judgeRules = `You rule whether a PR merges with no human review. A **hold** sends the PR to a human, so a wrong hold costs minutes; a wrong merge can cost an outage or lost data. Assume a merge reaches production at once.
 
-Run \`/merge-risk\` on the PR, its head commit, and the evidence below, then rule on its report. Its definitions apply here.
+Run \`/angus:merge-risk\` on the PR, its head commit, and the evidence below, then rule on its report. Its definitions apply here.
 
 Only three **grounds** can hold a PR, and it merges when you rule out all three against the report. A ground you cannot rule out is a hold. An entry whose check or citation does not support it rules nothing out, and without a report for the head commit no ground can be ruled out. Style, papercuts, cosmetic and UX issues, low-impact bugs, and designs you would have done differently are follow-ups at most.
 
@@ -36,7 +36,7 @@ Only three **grounds** can hold a PR, and it merges when you rule out all three 
 
 Every hold points at the specific thing in \`at\` (a file and line, a precondition, a thread, an effect), states the concern, and says in \`check\` what a human should check to clear it. A concern that cannot name all three is a follow-up.
 
-\`followUps\` takes the report's later work, and anything worth a human's attention that does not hold. All of it may be posted on the PR, so write it for a reviewer per \`/humanize\`.`;
+\`followUps\` takes the report's later work, and anything worth a human's attention that does not hold. All of it may be posted on the PR, so write it for a reviewer per \`/angus:humanize\`.`;
 
 const ShipReport = Schema.Struct({
   outcome: Schema.Literals(["not ready", "merged", "merge", "hold", "refused"]),

@@ -23,7 +23,7 @@ const UNBLOCK_TRIES = 4;
 const unblockRules = `Do one of these, then stop. T3 Code waits for the checks and comes back to you if they still don't pass.
 
 1. **It conflicts with its base.** Merge the base into the branch and resolve each hunk from both sides' intent, read from the commits and PRs behind them. Keep git's default message on the merge commit, and push. When a hunk turns on intent those sources don't settle, run \`git merge --abort\` and return \`stuck\`.
-2. **A check failed because of this PR.** Fix the cause of every such failure in one push, with the failing step's command, run locally, as your loop. A step that can't run locally is verified by the push. A test changes only when the PR deliberately changed what it pins. GitHub runs \`pull_request\` workflows on the branch merged into its base, so a failure that won't reproduce may need the base merged first. When a cause isn't plain from the log and the diff, use \`/mattpocock-skills:diagnosing-bugs\`. Commit per \`/commit\`.
+2. **A check failed because of this PR.** Fix the cause of every such failure in one push, with the failing step's command, run locally, as your loop. A step that can't run locally is verified by the push. A test changes only when the PR deliberately changed what it pins. GitHub runs \`pull_request\` workflows on the branch merged into its base, so a failure that won't reproduce may need the base merged first. When a cause isn't plain from the log and the diff, use \`/mattpocock-skills:diagnosing-bugs\`. Commit per \`/angus:commit\`.
 3. **Every failure traces to nothing the PR changes,** such as a timeout or a runner, network, or install error, and its run is on its first attempt. Rerun it with \`gh run rerun <run-id> --failed\`. A run past its first attempt, or a check from outside GitHub Actions, counts as 2.
 4. **The base's latest run of the same workflow fails the same step the same way,** or the cause is out of the branch's reach, such as an expired secret or an outage. Change nothing and return \`stuck\`.
 
@@ -93,7 +93,7 @@ const workOnItem = workflow(
         timeout: "8 hours",
         brief: paragraphs(
           `Implement this work item in your worktree, on the branch it is on. This thread leads the work item: you will be asked here to make its review's fixes, open its PR, and get its checks passing.\n\n# ${item.id}: ${item.title}\n\n${item.spec}`,
-          "Use `/mattpocock-skills:tdd` where possible. The seams the spec names count as agreed; where it names none, pick them and report your choice. Run typechecking and single test files regularly, and the full test suite once at the end. Commit everything to the branch per `/commit`. Don't push, and don't open a PR.",
+          "Use `/mattpocock-skills:tdd` where possible. The seams the spec names count as agreed; where it names none, pick them and report your choice. Run typechecking and single test files regularly, and the full test suite once at the end. Commit everything to the branch per `/angus:commit`. Don't push, and don't open a PR.",
           "Return `done`, the root of your worktree in `checkout`, its `branch`, and a `summary` that names the seams you picked. When you can't finish, set `done` to false and say why in `summary`.",
         ),
         returns: Schema.Struct({
@@ -128,8 +128,8 @@ const workOnItem = workflow(
             thread: lead,
             brief: paragraphs(
               pr === undefined
-                ? `Run \`/pr\` for the branch checked out at \`${checkout}\`, against \`${base}\`. Open it ${open ? "as a draft, because its polish left something open" : "ready for review"}. Return its URL.`
-                : `Push the branch's new commits to ${pr.url}, then run \`/pr\` to bring its title and body up to date. Leave it a draft. Return its URL.`,
+                ? `Run \`/angus:pr\` for the branch checked out at \`${checkout}\`, against \`${base}\`. Open it ${open ? "as a draft, because its polish left something open" : "ready for review"}. Return its URL.`
+                : `Push the branch's new commits to ${pr.url}, then run \`/angus:pr\` to bring its title and body up to date. Leave it a draft. Return its URL.`,
               data("What polish reported", polishReport),
             ),
             returns: Schema.Struct({ url: Schema.String }),

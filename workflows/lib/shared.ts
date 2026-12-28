@@ -154,7 +154,7 @@ export const specReview = (from: string) =>
   `Invoke \`/mattpocock-skills:code-review\` with \`${from}\` as the fixed point. Return both axes' findings, and open each claim with \`Spec:\` or \`Standards:\`. With no spec to be found, the Standards axis is the whole pass, and that is no problem.`;
 
 export const QA =
-  "Invoke `/qa` on that range. Give each failure as a repro in `why`: the steps, then expected against actual.";
+  "Invoke `/angus:qa` on that range. Give each failure as a repro in `why`: the steps, then expected against actual.";
 
 // #endregion
 

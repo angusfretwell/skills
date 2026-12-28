@@ -63,14 +63,14 @@ A finding whose pass is \`note\` is the user's own: set \`note\` on its entry an
 
 Order blockers by harm on merge, worst first. Open a missed requirement's claim with **Spec:**, phrase a question's claim as its question, and end a drop's claim with why it drops. \`mode\` is null and \`reply\` is empty unless the user asks for a change.`;
 
-const draftRules = `Write a comment for each finding that isn't a drop, from the code. Load \`/humanize\`, which governs every one. Write as the user, a teammate talking to the author. Show, don't tell:
+const draftRules = `Write a comment for each finding that isn't a drop, from the code. Load \`/angus:humanize\`, which governs every one. Write as the user, a teammate talking to the author. Show, don't tell:
 
 - When the fix replaces lines inside the diff's hunks, the comment is a \`suggestion\` block over those lines with a one-sentence caption.
 - When the point is about logic, flow, or structure, a shape carries it and one sentence captions it: pseudocode, a call tree, a component tree or a file tree in a \`text\` block; a \`diff\` of a shape that already exists; or a Mermaid diagram for how components interact. Give the whole block when most of it would change or the author needs a copyable target.
 - Otherwise, write one or two sentences: the problem, then the fix. Add why it matters only when the author couldn't infer it.
 - Phrase a question as the question the user wants answered, open a nit with \`Nit:\`, and give a QA failure as its repro.
 
-Then edit each comment against \`/humanize\`: cut every sentence the shape already shows or the author would infer.
+Then edit each comment against \`/angus:humanize\`: cut every sentence the shape already shows or the author would infer.
 
 Anchor each comment on the line that owns it: the line where the cause sits. GitHub accepts anchors only inside the diff's hunks, so when the cause sits outside them, anchor on the changed line that brings it into play. Anchor a \`suggestion\` on the lines it replaces, from \`start_line\` to \`line\` when it spans several. \`side\` is \`RIGHT\`, or \`LEFT\` on a line the PR deletes. A comment with no owning line in the hunks goes in the review's body, which holds nothing else.`;
 
