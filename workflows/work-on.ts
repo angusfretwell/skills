@@ -1,6 +1,5 @@
-// work-on: takes tickets through implementation, polish, a pull request, and ship-it.
-// T3 Code registers `polish` and `ship-it` from here, because this file imports them. They live in
-// lib/ because it loads every file beside this one by itself, and would register them twice.
+// T3 Code runs each top-level file separately, so a workflow that two of them load registers twice.
+// That is why polish, ship-it and questions are in lib/, and only this file imports them.
 import { polishAndAsk, reportOf } from "./lib/polish.ts";
 import { askAll, LEAVE, type PullRequest } from "./lib/questions.ts";
 import { brief, busy, data, gh, inside, Model, PATIENCE, RETRY, sections } from "./lib/shared.ts";
@@ -8,7 +7,6 @@ import { shipIt } from "./lib/ship-it.ts";
 
 const { agent, invoke, pullRequests, step, stop, subject, title, workflow } = T3;
 
-/** How many times an agent may push or rerun before it asks you what to do. */
 const UNBLOCK_TRIES = 4;
 
 const unblockRules = `Do one of these, then stop. T3 Code waits for the checks and comes back to you if they still don't pass.
@@ -35,7 +33,6 @@ const ItemReport = Schema.Struct({
   branch: Schema.optional(Schema.String),
   pr: Schema.optional(Schema.String),
   needsYou: Schema.Array(Schema.String),
-  /** Each stage's own report. */
   stages: Schema.Record(Schema.String, Schema.String),
 });
 
@@ -68,7 +65,7 @@ const workOnItem = workflow(
       reasons,
     });
 
-    // ---- Implement ----
+    // #region Implement
 
     const { value: built, thread: lead } = yield* busy(
       agent("implement", {
@@ -96,7 +93,9 @@ const workOnItem = workflow(
     if (!built.done) return ended("failed", `Implement: ${built.summary}`);
     if (checkout === project) return ended("failed", "Implement: it worked outside its worktree.");
 
-    // ---- Polish, and open the pull request ----
+    // #endregion
+
+    // #region Polish and open the pull request
 
     let pr: PullRequest | undefined;
     const polished = yield* polishAndAsk(
@@ -143,7 +142,9 @@ const workOnItem = workflow(
     if (open) return ended("draft");
     if (!input.ship) return ended("PR open");
 
-    // ---- Get its checks passing ----
+    // #endregion
+
+    // #region Get its checks passing
 
     let evidence = polishReport;
     let tries = 0;
@@ -195,15 +196,17 @@ const workOnItem = workflow(
           ],
         },
       });
-      // Unanswered, the pull request has ended, which the next wait sees.
-      if (Option.isNone(answer)) continue;
+      const prEnded = Option.isNone(answer);
+      if (prEnded) continue;
       if (answer.value.choice === LEAVE) return ended("not ready", stuck);
       tries = 0;
       words = answer.value.reason ?? "";
       if (words !== "") evidence = `${evidence}\n\nThe user said how to unblock it: ${words}`;
     }
 
-    // ---- Ship ----
+    // #endregion
+
+    // #region Ship
 
     const shipped = yield* invoke("ship", shipIt, {
       pr: url,
@@ -220,10 +223,11 @@ const workOnItem = workflow(
     report = { ...report, stages: { ...report.stages, ship: shipReport } };
     if (outcome === "merged") return ended("merged");
     return ended(outcome === "hold" ? "held" : "not ready", ...detail);
+
+    // #endregion
   }),
 );
 
-/** The work items, each listed after the ones that block it, so that none can block each other. */
 const WorkMap = Schema.Struct({
   items: Schema.Array(WorkItem).check(
     Schema.isMinLength(1),
@@ -246,15 +250,10 @@ workflow(
   {
     version: 1,
     payload: Schema.Struct({
-      /** The folder T3 Code has the project registered at. */
       project: Schema.String,
-      /** The spec or tickets: links, paths, or the text itself. */
       work: Schema.String,
-      /** The branch to cut each work item from. Defaults to the repository's default branch. */
       base: Schema.optional(Schema.String),
-      /** Stop each work item after its polish. */
       noPr: Schema.optional(Schema.Boolean),
-      /** Merge each pull request through ship-it. */
       ship: Schema.optional(Schema.Boolean),
       quick: Schema.optional(Schema.Boolean),
       model: Schema.optional(Model),
@@ -295,16 +294,15 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
         gh(project, "repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"),
       ));
 
-    // ---- Start each item once its blockers have merged ----
+    // #region Start each item once its blockers have merged
 
     const reports = new Map<string, Effect.Effect<typeof ItemReport.Type>>();
-    const landed = new Set<string>();
+    const mergedWhileWaiting = new Set<string>();
     for (const item of items) {
       const chain = Effect.gen(function* () {
         const unstarted = (outcome: "blocked" | "failed", ...reasons: Array<string>) => ({
           ...{ outcome, reasons, needsYou: [], stages: {} },
         });
-        // Whoever merges a blocker's pull request, ship-it or you, this item starts then.
         const unmerged = yield* Effect.all(
           item.blockedBy.map((id) =>
             Effect.gen(function* () {
@@ -317,7 +315,7 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
                 { until: "merged", timeout: "30 days" },
               );
               if (Option.isNone(at) || at.value.state !== "merged") return id;
-              landed.add(id);
+              mergedWhileWaiting.add(id);
               return undefined;
             }),
           ),
@@ -340,19 +338,21 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
           ? ended.value
           : unstarted("failed", `${ended.outcome}: ${ended.reason}`);
       });
-      // Cached, so an item that blocks several others still runs once.
       reports.set(item.id, yield* Effect.cached(chain));
     }
     const ends = yield* Effect.all(Object.fromEntries(reports), { concurrency: "unbounded" });
-    // A pull request someone merged while a later item waited for it has nothing left to report.
     const done = Object.fromEntries(
       Object.entries(ends).map(([id, end]) => [
         id,
-        landed.has(id) ? { ...end, outcome: "merged" as const, reasons: [], needsYou: [] } : end,
+        mergedWhileWaiting.has(id)
+          ? { ...end, outcome: "merged" as const, reasons: [], needsYou: [] }
+          : end,
       ]),
     );
 
-    // ---- Report ----
+    // #endregion
+
+    // #region Report
 
     const lines = Object.entries(done).map(
       ([id, { outcome, reasons, pr, branch, needsYou: needs }]) => {
@@ -383,5 +383,7 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
         .join("\n\n")
         .trim(),
     };
+
+    // #endregion
   }),
 );

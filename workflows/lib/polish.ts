@@ -1,4 +1,3 @@
-// polish: reviews, fixes and tidies a branch in rounds, then asks about what it couldn't decide.
 import { askAll, LEAVE, type PullRequest } from "./questions.ts";
 import {
   brief,
@@ -25,12 +24,9 @@ import {
 
 const { agent, invoke, step, stop, title, workflow } = T3;
 
-/** From this round, a serious finding is a question for you: the fixes aren't converging. */
 const ASK_FROM_ROUND = 3;
-/** Findings in a sensitive area are still fixed through this round. */
-const SENSITIVE_THROUGH_ROUND = 5;
-/** This many fixes in round 1 leaves misses, so round 2 reads the unchanged code again. */
-const DENSE = 8;
+const FIX_SENSITIVE_THROUGH_ROUND = 5;
+const REREAD_ALL_FROM_FIXES = 8;
 
 const Entry = Schema.Struct({
   ...Finding.fields,
@@ -41,11 +37,9 @@ const Entry = Schema.Struct({
   candidates: Schema.Array(Schema.String),
   sensitive: Schema.Boolean,
 });
-/** One finding in the ledger, which holds every round's. Its id is its place there. */
 const Recorded = Schema.Struct({
   ...Entry.fields,
   id: Schema.Number,
-  /** What you said about it, once you were asked. */
   decision: Schema.NullOr(Schema.String),
 });
 type Recorded = typeof Recorded.Type;
@@ -102,9 +96,7 @@ Return every finding's id, in \`fixed\` or in \`leftAlone\` with the reason. The
 
 Set \`visible\` when they touch something a user sees.`;
 
-/** Where a polish has got to: what it reports, and what a later one needs to carry on. */
 const Polished = Schema.Struct({
-  /** The thread that makes the fixes. */
   lead: Thread,
   spec: Schema.NullOr(Schema.String),
   live: Schema.Boolean,
@@ -121,28 +113,21 @@ const Polished = Schema.Struct({
 type Polished = typeof Polished.Type;
 
 const Branch = Schema.Struct({
-  /** The absolute path of the branch's working tree. */
   checkout: Schema.String,
-  /** The folder T3 Code has the project registered at. Defaults to the main worktree. */
   project: Schema.optional(Schema.String),
-  /** What the branch is compared with, as a branch or a commit. */
   base: Schema.optional(Schema.String),
-  /** The spec, or where to find it. */
   spec: Schema.optional(Schema.String),
   quick: Schema.optional(Schema.Boolean),
   model: Schema.optional(Model),
-  /** The thread that wrote the branch, to make the fixes too. */
   lead: Schema.optional(Thread),
 });
 
-/** Polishes a branch without asking anything. What it can't decide stays in the ledger as ask. */
 const polishRounds = workflow(
   "polish-rounds",
   {
     version: 1,
     payload: Schema.Struct({
       ...Branch.fields,
-      /** An earlier polish to carry on from, and the findings you have since decided to fix. */
       earlier: Schema.optional(Polished),
       decided: Schema.optional(Schema.Array(Schema.Number)),
     }),
@@ -151,7 +136,7 @@ const polishRounds = workflow(
   Effect.fn(function* (input) {
     const { checkout, quick = false, earlier, decided = [] } = input;
 
-    // ---- Scope ----
+    // #region Scope
 
     const { project, branch, fixedPoint } = yield* step(
       "repository",
@@ -168,7 +153,6 @@ const polishRounds = workflow(
         const base =
           input.base ??
           (yield* gh(checkout, "pr", "view", "--json", "baseRefName", "--jq", ".baseRefName").pipe(
-            // A branch with no pull request yet will be merged into the default branch.
             Effect.catch(() =>
               gh(
                 checkout,
@@ -176,7 +160,6 @@ const polishRounds = workflow(
               ),
             ),
           ));
-        // A base that only exists here, or is a commit, has nothing to fetch.
         yield* Effect.ignore(git(checkout, "fetch", "--quiet", "origin", base));
         return {
           project: input.project ?? worktrees.split("\n")[0].replace(/^worktree /, ""),
@@ -226,7 +209,9 @@ const polishRounds = workflow(
       return yield* stop(`the branch has no commits to polish${left}`);
     }
 
-    // ---- Rounds ----
+    // #endregion
+
+    // #region Rounds
 
     let ledger: ReadonlyArray<Recorded> = earlier?.ledger ?? [];
     const recorded = ledger.length;
@@ -291,7 +276,6 @@ const polishRounds = workflow(
       return fixes;
     });
 
-    /** What the next round reads, or nothing when these fixes need no second look. */
     const after = (fixes: typeof Fixed.Type | undefined, began: string, head: string) =>
       quick || fixes === undefined || fixes.reach === "none" || head === began
         ? undefined
@@ -303,7 +287,7 @@ const polishRounds = workflow(
 
     let head = start;
     let round = 0;
-    let dense = false;
+    let rereadAll = false;
     let next: ReturnType<typeof after> = {
       from: fixedPoint,
       effort: quick ? "medium" : "high",
@@ -322,7 +306,7 @@ const polishRounds = workflow(
       round += 1;
       if (round > 1) yield* title(`Polish ${branch}, round ${round}`);
       const { from, effort, qa } = next;
-      const reviewFrom = dense ? fixedPoint : from;
+      const reviewFrom = rereadAll ? fixedPoint : from;
       const at = (name: string) => `round-${round}/${name}`;
       const began = head;
 
@@ -386,7 +370,7 @@ const polishRounds = workflow(
       const entries = record(
         triage.value.entries.map((entry) => {
           const late =
-            round > SENSITIVE_THROUGH_ROUND || (round >= ASK_FROM_ROUND && !entry.sensitive);
+            round > FIX_SENSITIVE_THROUGH_ROUND || (round >= ASK_FROM_ROUND && !entry.sensitive);
           return late && entry.disposition === "fix" && entry.severity !== "nit"
             ? {
                 ...entry,
@@ -398,12 +382,14 @@ const polishRounds = workflow(
       );
       const toFix = entries.filter(({ disposition }) => disposition === "fix");
       const fixes = toFix.length === 0 ? undefined : yield* fix(at("fix"), toFix);
-      dense = round === 1 && (fixes?.fixed.length ?? 0) >= DENSE;
+      rereadAll = round === 1 && (fixes?.fixed.length ?? 0) >= REREAD_ALL_FROM_FIXES;
       head = yield* headAt(at("head"));
       next = after(fixes, began, head);
     }
 
-    // ---- Simplify, deslop, squash ----
+    // #endregion
+
+    // #region Simplify, deslop, squash
 
     const tidyFrom = earlier === undefined ? fixedPoint : start;
     const { value: tidy } = yield* agent("tidy", {
@@ -470,13 +456,14 @@ const polishRounds = workflow(
         { returns: Schema.Void },
         Effect.gen(function* () {
           if ((yield* git(checkout, "rev-parse", "HEAD")) === squashed) return;
-          // Refused when the branch is no longer where the squash started from.
           yield* git(checkout, "update-ref", "-m", "polish: squash", "HEAD", squashed, end);
         }),
       );
     }
 
-    // ---- Report ----
+    // #endregion
+
+    // #region Report
 
     const size = yield* step(
       "size",
@@ -495,10 +482,11 @@ const polishRounds = workflow(
       before: earlier?.before ?? size.before,
       after: size.after,
     };
+
+    // #endregion
   }, busy),
 );
 
-/** What a polish leaves for you: what wasn't checked, then open questions, then separate work. */
 export const reportOf = (polished: Polished, quick = false) => {
   const { ledger, problems, failures, rounds, spec, uncommitted } = polished;
   const sorted = (disposition: string) =>
@@ -517,7 +505,6 @@ export const reportOf = (polished: Polished, quick = false) => {
     ...sorted("defer").map((entry) => `- Separate work, ${where(entry)}: ${entry.claim}`),
   ];
   return {
-    /** Whether a question is still open or a pass didn't run, so the branch isn't reviewed yet. */
     open: sorted("ask").length > 0 || problems.length > 0,
     needsYou,
     report: [
@@ -543,10 +530,6 @@ export const reportOf = (polished: Polished, quick = false) => {
   };
 };
 
-/**
- * Polishes a branch, then asks about the fixes it couldn't decide, and polishes again with the ones
- * you pick. `publish` runs before the questions, so that they are about work you can read.
- */
 export const polishAndAsk = Effect.fn(function* <R>(
   run: { readonly id: string },
   branch: typeof Branch.Type,
@@ -586,8 +569,8 @@ export const polishAndAsk = Effect.fn(function* <R>(
         ]),
       ),
     );
-    // The pull request ended before you had answered, so there is nothing left to fix on it.
-    if (pr !== undefined && answers.some(Option.isNone)) {
+    const prEnded = pr !== undefined && answers.some(Option.isNone);
+    if (prEnded) {
       return { outcome: "completed" as const, value: polished };
     }
     const decisions = new Map(

@@ -1,5 +1,3 @@
-// The questions a run leaves for the end. Imported by work-on.ts alone, which registers `watch-pr`.
-
 const { ask, cancel, invoke, pullRequests, runs, step, title, withdraw, workflow } = T3;
 
 type Question = Parameters<typeof ask>[1];
@@ -7,7 +5,6 @@ export type PullRequest = { readonly project: string; readonly url: string };
 
 export const LEAVE = "leave it";
 
-/** Takes back a run's questions about a pull request once someone merges or closes it. */
 const watchPr = workflow(
   "watch-pr",
   {
@@ -34,7 +31,6 @@ const watchPr = workflow(
   }),
 );
 
-/** Asks every question at once. One about a pull request goes unanswered when that ends first. */
 export const askAll = Effect.fn(function* (
   run: { readonly id: string },
   pr: PullRequest | undefined,

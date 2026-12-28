@@ -1,10 +1,8 @@
-// ship-it: merges a pull request when a judge rules out every reason to hold it, or you say so.
 import { askAll, LEAVE } from "./questions.ts";
 import { brief, data, gh, inside, Model, RETRY, sections } from "./shared.ts";
 
 const { agent, pullRequests, step, subject, title, workflow } = T3;
 
-/** One reason to hold a merge: ruled out by evidence, or held at something specific. */
 const Ground = Schema.Struct({
   ruledOut: Schema.Boolean,
   evidence: Schema.String,
@@ -51,12 +49,9 @@ export const shipIt = workflow(
   {
     version: 1,
     payload: Schema.Struct({
-      /** The pull request's URL. */
       pr: Schema.String,
-      /** The folder T3 Code has the project registered at. */
       project: Schema.String,
       checkout: Schema.optional(Schema.String),
-      /** What earlier work produced about the change: outputs only. */
       evidence: Schema.optional(Schema.String),
       dryRun: Schema.optional(Schema.Boolean),
       comment: Schema.optional(Schema.Boolean),
@@ -70,7 +65,7 @@ export const shipIt = workflow(
     const pr = { project, url: input.pr };
     yield* subject(input.pr);
 
-    // ---- Readiness ----
+    // #region Readiness
 
     yield* pullRequests.wait("checks", pr, { until: "checks", timeout: "3 hours" });
     const { name, head, unready } = yield* step(
@@ -112,7 +107,9 @@ export const shipIt = workflow(
       };
     }
 
-    // ---- The judge ----
+    // #endregion
+
+    // #region The judge
 
     const { value: ruling } = yield* agent("judge", {
       ...inside({ project, checkout, model: input.model }),
@@ -177,7 +174,9 @@ export const shipIt = workflow(
       report = `${ruled}\n\n${choice === undefined ? "The PR ended before you answered." : "You chose to merge it."}`;
     }
 
-    // ---- Merge ----
+    // #endregion
+
+    // #region Merge
 
     const merge = yield* step.try(
       "merge",
@@ -196,7 +195,6 @@ export const shipIt = workflow(
       }),
     );
     if (merge.outcome === "failed") return { outcome: "refused", detail: [merge.reason], report };
-    // A base with a merge queue takes the pull request now and merges it later.
     const landed = yield* pullRequests.wait("merged", pr, { until: "merged", timeout: "3 hours" });
     return Option.isSome(landed) && landed.value.state === "merged"
       ? { outcome: "merged", detail: ruling.followUps, report }
@@ -205,5 +203,7 @@ export const shipIt = workflow(
           detail: ["The merge queue took it but hadn't merged it 3 hours later."],
           report,
         };
+
+    // #endregion
   }),
 );

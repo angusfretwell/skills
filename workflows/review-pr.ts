@@ -1,5 +1,3 @@
-// review-pr: reviews a pull request for you. One reviewer thread triages what the passes find and
-// drafts the comments as a pending review, which only you can see. Then you decide what happens to it.
 import {
   brief,
   codeReview,
@@ -83,13 +81,9 @@ workflow(
   {
     version: 1,
     payload: Schema.Struct({
-      /** The pull request's URL. */
       pr: Schema.String,
-      /** The folder T3 Code has the project registered at. */
       project: Schema.String,
-      /** The passes to run, in place of the ones the workflow would choose. */
       passes: Schema.optional(Schema.Array(Schema.Literals(PASSES))),
-      /** Your own findings, as `file:line` and a rough remark each. */
       notes: Schema.optional(Schema.Array(Schema.String)),
       model: Schema.optional(Model),
     }),
@@ -104,7 +98,7 @@ workflow(
     const { project } = input;
     yield* subject(input.pr);
 
-    // ---- The pull request ----
+    // #region The pull request
 
     const pr = yield* step(
       "pull-request",
@@ -140,7 +134,9 @@ workflow(
     if (pr.state !== "open") return yield* stop(`it is ${pr.state}, not open`);
     const links = [{ label: pr.name, url: input.pr }];
 
-    // ---- The passes ----
+    // #endregion
+
+    // #region The passes
 
     const reviewer = yield* agent("reviewer", {
       project,
@@ -172,7 +168,9 @@ workflow(
       { concurrency: "unbounded" },
     );
 
-    // ---- Triage ----
+    // #endregion
+
+    // #region Triage
 
     const found = [
       ...(input.notes ?? []).map((claim) => ({ pass: "note", claim })),
@@ -180,7 +178,6 @@ workflow(
     ].map((finding, index) => ({ number: index + 1, ...finding }));
     const triaged = Triage(found.map(({ number }) => number));
 
-    /** Continues the reviewer's thread, which has read the PR and remembers what was said. */
     const review = <A, I>(name: string, returns: Schema.Codec<A, I>, ...parts: Array<string>) =>
       agent(name, { thread: reviewer.thread, brief: brief(...parts), returns, ...PATIENCE });
     const inOrder = (entries: ReadonlyArray<Entry>) =>
@@ -206,7 +203,6 @@ workflow(
       if (chosen !== null) return chosen;
       const worst = entries[0]?.disposition;
       if (worst === "blocker") return "REQUEST_CHANGES";
-      // A pass that didn't run found nothing, which is no reason to approve.
       const partial = results.some(({ problem }) => problem !== null);
       return worst === "question" || partial ? "COMMENT" : "APPROVE";
     };
@@ -254,7 +250,9 @@ workflow(
       reply = changed.value.reply;
     });
 
-    // ---- The draft, as a pending review, until you settle it ----
+    // #endregion
+
+    // #region Draft the review and ask
 
     const Draft = Schema.Struct({ id: Schema.Number, url: Schema.String });
     const Drafted = Schema.Struct({ reviewId: Schema.Number });
@@ -269,7 +267,6 @@ workflow(
           draftRules,
           `Create it in one call, \`gh api ${pr.api} --input <file>\`, with \`commit_id\` set to \`${pr.head}\`, the \`body\`, \`comments[]\` of \`{path, line, side, body}\`, and no \`event\`. GitHub allows the user one pending review per PR. One that is there already holds either notes this triage covers or your last draft, which they may have edited: read it, carry over what they wrote, then delete it. Return the new review's ID.`,
         );
-        // The draft must be what you will be asked to submit: unsent, and about the commit reviewed.
         draft = yield* step(
           `drafted-${turn}`,
           { returns: Draft, retry: RETRY },
@@ -327,7 +324,9 @@ workflow(
       yield* change(`change-${turn}`, reason);
     }
 
-    // ---- Submit ----
+    // #endregion
+
+    // #region Submit
 
     const event = mode();
     const url = yield* step(
@@ -340,12 +339,14 @@ workflow(
           return yield* command(project, "gh", args, approval);
         }
         const state = yield* gh(project, "api", `${pr.api}/${draft.id}`, "--jq", ".state");
-        // Already submitted, by an earlier try of this step or by you on GitHub.
-        if (state !== "PENDING") return draft.url;
+        const alreadySubmitted = state !== "PENDING";
+        if (alreadySubmitted) return draft.url;
         const send = ["api", `${pr.api}/${draft.id}/events`, "-f", `event=${event}`];
         return yield* gh(project, ...send, "--jq", ".html_url");
       }),
     );
     return { url, mode: event, submitted: true };
+
+    // #endregion
   }),
 );
