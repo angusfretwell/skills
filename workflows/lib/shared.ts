@@ -42,6 +42,12 @@ export const Model = Schema.Struct({
   options: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, value: Schema.Json }))),
 });
 
+/** A thread an agent ran in, for a later agent to continue. */
+export const Thread = Schema.Struct({
+  threadId: Schema.String,
+  environment: Schema.optional(Schema.String),
+});
+
 /** An agent may end a turn while its own background work finishes, so it is not prompted at once. */
 export const PATIENCE = { quiet: "10 minutes", timeout: "4 hours" } as const;
 

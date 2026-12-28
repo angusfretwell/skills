@@ -1,5 +1,5 @@
-// review-pr: reviews a pull request with you. One reviewer thread triages what the passes find and
-// drafts the comments as a pending review, which only you can see until you submit it.
+// review-pr: reviews a pull request for you. One reviewer thread triages what the passes find and
+// drafts the comments as a pending review, which only you can see. Then you decide what happens to it.
 import {
   brief,
   codeReview,
@@ -98,7 +98,7 @@ workflow(
       mode: Schema.Literals(Object.keys(MODES)),
       submitted: Schema.Boolean,
     }),
-    asks: { triage: "Triage to read", review: "Reviews to submit" },
+    asks: { review: "Reviews to submit" },
   },
   Effect.fn(function* (input) {
     const { project } = input;
@@ -148,7 +148,7 @@ workflow(
       model: input.model,
       ...PATIENCE,
       brief: brief(
-        `You are reviewing ${input.pr} for the user, who will read your triage before anything is posted. Its commits are \`${pr.base}..${pr.head}\`, and your worktree is checked out at its head. Leave the worktree's files and HEAD as they are, because other agents read them too.`,
+        `You are reviewing ${input.pr} for the user, who decides at the end whether to submit your review. Its commits are \`${pr.base}..${pr.head}\`, and your worktree is checked out at its head. Leave the worktree's files and HEAD as they are, because other agents read them too.`,
         "Read the PR's title, body, and every existing review thread. Return your worktree's root in `checkout`, and in `qa` whether a browser test applies: the app is browser-driven, and the diff touches something a user sees. When the code can't settle it, it applies.",
       ),
       returns: Schema.Struct({ checkout: Schema.String, qa: Schema.Boolean }),
@@ -172,7 +172,7 @@ workflow(
       { concurrency: "unbounded" },
     );
 
-    // ---- Triage, agreed with you ----
+    // ---- Triage ----
 
     const found = [
       ...(input.notes ?? []).map((claim) => ({ pass: "note", claim })),
@@ -253,64 +253,8 @@ workflow(
       chosen = changed.value.mode ?? chosen;
       reply = changed.value.reply;
     });
-    const CHANGE = {
-      value: "change something",
-      requireReason: true,
-      description: "Move findings, add notes, change the mode or a comment, or ask about one.",
-    };
 
-    for (let turn = 1; ; turn++) {
-      const answer = yield* ask(`triage-${turn}`, {
-        kind: "triage",
-        title: `Agree the triage of ${pr.name}?`,
-        links,
-        data: { body: triage() },
-        choices: [
-          { value: "agree", description: "Next, I draft the comments. Nothing is public yet." },
-          CHANGE,
-          {
-            value: "interview me",
-            description:
-              "One question per finding. Name some by number, or leave it blank for all.",
-          },
-        ],
-      });
-      if (Option.isNone(answer)) return yield* stop("the review's question was withdrawn");
-      const { choice, reason = "" } = answer.value;
-      if (choice === "interview me") {
-        const named = (reason.match(/\d+/g) ?? []).map(Number);
-        const picked = numbered().filter(({ id }) => named.length === 0 || named.includes(id));
-        const decisions = yield* Effect.all(
-          picked.map((entry) =>
-            ask(`interview-${turn}/${entry.id}`, {
-              kind: "triage",
-              title: `${entry.id}. ${entry.claim}`,
-              links,
-              data: {
-                body: [where(entry), entry.why, entry.evidence].filter(Boolean).join("\n\n"),
-              },
-              choices: [...new Set([entry.disposition, ...DISPOSITIONS])],
-            }).pipe(
-              Effect.map((said) =>
-                Option.isNone(said)
-                  ? ""
-                  : `${entry.id}: ${said.value.choice}. ${said.value.reason ?? ""}`,
-              ),
-            ),
-          ),
-          { concurrency: "unbounded" },
-        );
-        yield* change(`change-${turn}`, decisions.filter(Boolean).join("\n"));
-      } else if (choice === CHANGE.value || reason.trim() !== "") {
-        // Words typed next to "agree" are changes to make first.
-        yield* change(`change-${turn}`, reason);
-      } else {
-        reply = "";
-        break;
-      }
-    }
-
-    // ---- The draft, as a pending review ----
+    // ---- The draft, as a pending review, until you settle it ----
 
     const Draft = Schema.Struct({ id: Schema.Number, url: Schema.String });
     const Drafted = Schema.Struct({ reviewId: Schema.Number });
@@ -321,7 +265,7 @@ workflow(
           `draft-${turn}`,
           Drafted,
           "Draft the review as a **pending** review on the PR, which only the user can see. Never submit it: they do that.",
-          data("The agreed triage", numbered()),
+          data("Your triage", numbered()),
           draftRules,
           `Create it in one call, \`gh api ${pr.api} --input <file>\`, with \`commit_id\` set to \`${pr.head}\`, the \`body\`, \`comments[]\` of \`{path, line, side, body}\`, and no \`event\`. GitHub allows the user one pending review per PR. One that is there already holds either notes this triage covers or your last draft, which they may have edited: read it, carry over what they wrote, then delete it. Return the new review's ID.`,
         );
@@ -339,30 +283,37 @@ workflow(
             );
           }),
         );
-      } else {
-        if (draft !== null) {
-          const discard = gh(project, "api", "-X", "DELETE", `${pr.api}/${draft.id}`);
-          yield* step(`discard-${turn}`, { returns: Schema.Void }, Effect.ignore(discard));
-          draft = null;
-        }
-        if (mode() !== "APPROVE") return yield* stop("the review holds nothing to post");
+      } else if (draft !== null) {
+        const discard = gh(project, "api", "-X", "DELETE", `${pr.api}/${draft.id}`);
+        yield* step(`discard-${turn}`, { returns: Schema.Void }, Effect.ignore(discard));
+        draft = null;
       }
 
       const submit = `submit: ${MODES[mode()]}`;
+      // GitHub takes a review with no comments only as an approval.
+      const postable = draft !== null || mode() === "APPROVE";
       const answer = yield* ask(`submit-${turn}`, {
         kind: "review",
-        title: `Submit the review of ${pr.name}?`,
+        title: postable ? `Submit the review of ${pr.name}?` : `Nothing to post on ${pr.name}`,
         links: draft === null ? links : [{ label: "The pending review", url: draft.url }, ...links],
         data: {
-          body:
-            draft === null
-              ? "It holds no comments."
-              : `${comments()} comment${comments() === 1 ? " is" : "s are"} waiting on GitHub as a pending review. Read and edit them there. ${reply}`.trim(),
+          body: [
+            draft !== null &&
+              `${comments()} comment${comments() === 1 ? " is" : "s are"} waiting on GitHub as a pending review. Read and edit them there.`,
+            triage(),
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
         },
         choices: [
-          submit,
+          ...(postable ? [submit] : []),
+          {
+            value: "change something",
+            requireReason: true,
+            description:
+              "Move findings by number, add notes, change the mode or a comment, or ask about one.",
+          },
           { value: "leave it", description: "I submit it from GitHub myself, or not at all." },
-          CHANGE,
         ],
       });
       const { choice, reason = "" } = Option.getOrElse(answer, () => ({
@@ -373,7 +324,7 @@ workflow(
         return { url: draft?.url ?? input.pr, mode: mode(), submitted: false };
       }
       if (choice === submit && reason.trim() === "") break;
-      yield* change(`change-draft-${turn}`, reason);
+      yield* change(`change-${turn}`, reason);
     }
 
     // ---- Submit ----

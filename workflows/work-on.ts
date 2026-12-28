@@ -18,12 +18,17 @@ import {
   run as command,
   sections,
   specReview,
+  Thread,
   where,
 } from "./lib/shared.ts";
 
 const { workflow, step, agent, ask, invoke, within, stop, title, subject, pullRequests } = T3;
+const { cancel, runs, withdraw } = T3;
 
-/** The heavy work, shared by every run on the server: each place runs several agents or the app. */
+/**
+ * The heavy work, shared by every run on the server: each place runs several agents or the app.
+ * It never holds a question or another workflow, which would keep the place while they wait.
+ */
 const busy = <A, E, R>(work: Effect.Effect<A, E, R>) => within("work-on", { limit: 4 }, work);
 
 // ==== polish ====
@@ -34,8 +39,6 @@ const ASK_FROM_ROUND = 3;
 const SENSITIVE_THROUGH_ROUND = 5;
 /** This many fixes in round 1 leaves misses, so round 2 reads the unchanged code again. */
 const DENSE = 8;
-/** A question nobody answers in this long stays open, and the run goes on. */
-const ANSWER_WITHIN = "2 days";
 
 const Entry = Schema.Struct({
   ...Finding.fields,
@@ -47,7 +50,13 @@ const Entry = Schema.Struct({
   sensitive: Schema.Boolean,
 });
 /** One finding in the ledger, which holds every round's. Its id is its place there. */
-type Entry = typeof Entry.Type & { readonly id: number };
+const Recorded = Schema.Struct({
+  ...Entry.fields,
+  id: Schema.Number,
+  /** What you said about it, once you were asked. */
+  decision: Schema.NullOr(Schema.String),
+});
+type Recorded = typeof Recorded.Type;
 
 const Triage = (found: ReadonlyArray<number>) =>
   Schema.Struct({
@@ -75,14 +84,16 @@ Give every blocker, should and ask its candidate fixes in \`candidates\`, one li
 
 const laterRounds = `This is round 2 or later, so a naming finding, test names included, is a **fix** only when the name misleads: it claims something the code doesn't do, or contradicts the project's glossary. A name that could merely be better is **won't fix**.`;
 
+const Fixed = Schema.Struct({
+  fixed: Schema.Array(Schema.Number),
+  leftAlone: Schema.Array(Schema.Struct({ id: Schema.Number, reason: Schema.String })),
+  noted: Schema.Array(Finding),
+  reach: Schema.Literals(["none", "local", "flow", "reshaped"]),
+  visible: Schema.Boolean,
+});
+
 const Fixes = (ids: ReadonlyArray<number>) =>
-  Schema.Struct({
-    fixed: Schema.Array(Schema.Number),
-    leftAlone: Schema.Array(Schema.Struct({ id: Schema.Number, reason: Schema.String })),
-    noted: Schema.Array(Finding),
-    reach: Schema.Literals(["none", "local", "flow", "reshaped"]),
-    visible: Schema.Boolean,
-  }).check(namesAll(ids, (fixes) => [...fixes.fixed, ...fixes.leftAlone.map(({ id }) => id)]));
+  Fixed.check(namesAll(ids, (fixes) => [...fixes.fixed, ...fixes.leftAlone.map(({ id }) => id)]));
 
 const fixRules = `- Confirm each finding holds before you change code.
 - Fix the class: find the same bug elsewhere in the code the branch changes and fix those instances too. Return any instance outside it in \`noted\`, unfixed.
@@ -99,74 +110,54 @@ Return every finding's id, in \`fixed\` or in \`leftAlone\` with the reason. The
 
 Set \`visible\` when they touch something a user sees.`;
 
-/** What polish leaves for you: what wasn't checked, then open questions, then separate work. */
-const needsYou = (
-  ledger: ReadonlyArray<Entry>,
-  problems: ReadonlyArray<string>,
-  failures: ReadonlyArray<string>,
-) => [
-  ...problems.map((problem) => `- A pass didn't run. ${problem}`),
-  ...failures.map((failure) => `- Failing check: ${failure}`),
-  ...ledger
-    .filter(({ disposition }) => disposition === "ask")
-    .flatMap((entry) => [
-      `- **${entry.severity}** ${where(entry)}: ${entry.claim} _${entry.reason}_`,
-      ...entry.candidates.map((candidate, index) => `  ${index + 1}. ${candidate}`),
-    ]),
-  ...ledger
-    .filter(({ disposition }) => disposition === "defer")
-    .map((entry) => `- Separate work, ${where(entry)}: ${entry.claim}`),
-];
+/** Where a polish has got to: what it reports, and what a later one needs to carry on. */
+const Polished = Schema.Struct({
+  /** The thread that makes the fixes. */
+  lead: Thread,
+  spec: Schema.NullOr(Schema.String),
+  live: Schema.Boolean,
+  uncommitted: Schema.String,
+  ledger: Schema.Array(Recorded),
+  carried: Schema.Record(Schema.String, Schema.String),
+  problems: Schema.Array(Schema.String),
+  failures: Schema.Array(Schema.String),
+  rounds: Schema.Number,
+  squashed: Schema.Boolean,
+  before: Schema.String,
+  after: Schema.String,
+});
+type Polished = typeof Polished.Type;
 
-// ---- Questions ----
-
-const OTHER = { value: "something else", requireReason: true, description: "Say what." };
-const WONT_FIX = "won't fix";
-const LEAVE_OPEN = "leave it open";
-
-/** The choices an agent suggested, each one once and none blank. */
-const choicesFrom = (suggested: ReadonlyArray<string>) => [
-  ...new Set(suggested.map((choice) => choice.trim()).filter(Boolean)),
-];
-
-const said = (answer: Option.Option<{ readonly choice: string; readonly reason?: string }>) =>
-  Option.match(answer, {
-    onNone: () => "none was given, so decide yourself.",
-    onSome: ({ choice, reason }) => [choice, reason].filter(Boolean).join(": "),
-  });
-
-const Question = Schema.Struct({
-  title: Schema.String,
-  detail: Schema.String,
-  choices: Schema.Array(Schema.String),
+const Branch = Schema.Struct({
+  /** The absolute path of the branch's working tree. */
+  checkout: Schema.String,
+  /** The folder T3 Code has the project registered at. Defaults to the main worktree. */
+  project: Schema.optional(Schema.String),
+  /** What the branch is compared with, as a branch or a commit. */
+  base: Schema.optional(Schema.String),
+  /** The spec, or where to find it. */
+  spec: Schema.optional(Schema.String),
+  quick: Schema.optional(Schema.Boolean),
+  model: Schema.optional(Model),
+  /** The thread that wrote the branch, to make the fixes too. */
+  lead: Schema.optional(Thread),
 });
 
-const polish = workflow(
-  "polish",
+/** Polishes a branch without asking anything. What it can't decide stays in the ledger as ask. */
+const polishRounds = workflow(
+  "polish-rounds",
   {
     version: 1,
     payload: Schema.Struct({
-      /** The absolute path of the branch's working tree. */
-      checkout: Schema.String,
-      /** The folder T3 Code has the project registered at. Defaults to the main worktree. */
-      project: Schema.optional(Schema.String),
-      /** What the branch is compared with, as a branch or a commit. */
-      base: Schema.optional(Schema.String),
-      /** The spec, or where to find it. */
-      spec: Schema.optional(Schema.String),
-      quick: Schema.optional(Schema.Boolean),
-      model: Schema.optional(Model),
+      ...Branch.fields,
+      /** An earlier polish to carry on from, and the findings you have since decided to fix. */
+      earlier: Schema.optional(Polished),
+      decided: Schema.optional(Schema.Array(Schema.Number)),
     }),
-    returns: Schema.Struct({
-      /** Whether a question is still open or a pass didn't run, so the branch isn't reviewed yet. */
-      open: Schema.Boolean,
-      needsYou: Schema.Array(Schema.String),
-      report: Schema.String,
-    }),
-    asks: { scope: "Polish needs its scope", finding: "Findings to decide" },
+    returns: Polished,
   },
   Effect.fn(function* (input) {
-    const { checkout, quick = false } = input;
+    const { checkout, quick = false, earlier, decided = [] } = input;
 
     // ---- Scope ----
 
@@ -207,83 +198,75 @@ const polish = workflow(
     const place = { project, checkout, model: input.model };
     yield* title(`Polish ${branch}`);
 
-    const Scope = Schema.Struct({
-      question: Schema.NullOr(Question),
-      spec: Schema.NullOr(Schema.String),
-      live: Schema.Boolean,
-      uncommitted: Schema.String,
-    });
-    let scope = yield* agent("scope", {
-      ...inside(place),
-      brief: brief(
-        `Settle the scope for a polish of the branch checked out at \`${checkout}\`, before any reviewer reads it. It branched at \`${fixedPoint}\`.`,
-        "1. Commit the uncommitted changes that belong to the branch's work per `/commit`, and leave the rest. When the two can't be separated cleanly, commit nothing and ask. Return what you left in `uncommitted`.",
-        input.spec === undefined
-          ? `2. Find the spec: issue references in the commit messages, the open PR, or a spec file matching the branch under \`docs/\`, \`specs/\`, or \`.scratch/\`. Return in \`spec\` where it is and what it asks for. When none turns up, ${quick ? "return null" : "ask once where it is, and return null if there is none"}.`
-          : `2. Read the spec and return in \`spec\` where it is and what it asks for. The caller gave it as:\n\n${input.spec}`,
-        "3. Set `live` to whether browser QA applies: the app is browser-driven, and the branch touches something a user sees.",
-        "Those two questions can reach the user: put one in `question`, with the answers you'd suggest as `choices`, and the reply comes back to you here. Otherwise `question` is null.",
-      ),
-      returns: Scope,
-    });
-    for (let n = 1; scope.value.question !== null; n++) {
-      const { question } = scope.value;
-      const answer = yield* ask(`scope-question-${n}`, {
-        kind: "scope",
-        title: question.title,
-        data: { body: question.detail },
-        choices: [...choicesFrom(question.choices), OTHER],
+    const headAt = (name: string) =>
+      step(name, { returns: Schema.String, retry: RETRY }, git(checkout, "rev-parse", "HEAD"));
+    const settle = Effect.fn(function* () {
+      const scope = yield* agent("scope", {
+        ...(input.lead === undefined
+          ? { ...inside(place), title: `Polish ${branch}` }
+          : { thread: input.lead, ...PATIENCE }),
+        brief: brief(
+          `Settle the scope for a polish of the branch checked out at \`${checkout}\`, before any reviewer reads it. It branched at \`${fixedPoint}\`. You will be asked to make the polish's fixes in this thread later.`,
+          "1. Commit the uncommitted changes that belong to the branch's work per `/commit`, and leave the rest. When the two can't be separated cleanly, commit nothing. Name what you left in `uncommitted`, or return it empty.",
+          input.spec === undefined
+            ? "2. Find the spec: issue references in the commit messages, the open PR, or a spec file matching the branch under `docs/`, `specs/`, or `.scratch/`. Return in `spec` where it is and what it asks for, or null when none turns up."
+            : `2. Read the spec and return in \`spec\` where it is and what it asks for. The caller gave it as:\n\n${input.spec}`,
+          "3. Set `live` to whether browser QA applies: the app is browser-driven, and the branch touches something a user sees.",
+        ),
+        returns: Schema.Struct({
+          spec: Schema.NullOr(Schema.String),
+          live: Schema.Boolean,
+          uncommitted: Schema.String,
+        }),
       });
-      scope = yield* agent(`scope-${n + 1}`, {
-        thread: scope.thread,
-        brief: `The user's answer: ${said(answer)}\n\nAct on it, then return the whole scope again.`,
-        returns: Scope,
-        ...PATIENCE,
-      });
-    }
-    const { spec, uncommitted } = scope.value;
-    const live = scope.value.live && !quick;
+      return { ...scope.value, lead: scope.thread };
+    });
+    const { lead, spec, uncommitted, live: visibleApp } = earlier ?? (yield* settle());
+    const live = visibleApp && !quick;
     const specLine =
       spec === null
         ? "There is no spec, so judge the change against the intent its commits state."
         : `The spec:\n\n${spec}`;
 
-    const headAt = (name: string) =>
-      step(name, { returns: Schema.String, retry: RETRY }, git(checkout, "rev-parse", "HEAD"));
     const start = yield* headAt("start");
-    if (start === fixedPoint) return yield* stop("the branch has no commits to polish");
+    if (start === fixedPoint) {
+      const left = uncommitted === "" ? "" : `, only uncommitted changes: ${uncommitted}`;
+      return yield* stop(`the branch has no commits to polish${left}`);
+    }
 
     // ---- Rounds ----
 
-    let ledger: ReadonlyArray<Entry> = [];
+    let ledger: ReadonlyArray<Recorded> = earlier?.ledger ?? [];
+    const recorded = ledger.length;
     const record = (entries: ReadonlyArray<typeof Entry.Type>) => {
-      const added = entries.map((entry, index) => ({ ...entry, id: ledger.length + index + 1 }));
+      const added = entries.map((entry, index) => ({
+        ...entry,
+        id: ledger.length + index + 1,
+        decision: null,
+      }));
       ledger = [...ledger, ...added];
       return added;
     };
-    const change = (id: number, to: Partial<Entry>) => {
-      ledger = ledger.map((entry) => (entry.id === id ? { ...entry, ...to } : entry));
-    };
-    const problems: Array<string> = [];
-    const carried = new Map<string, string>();
+    const problems = [...(earlier?.problems ?? [])];
+    const carried = new Map(Object.entries(earlier?.carried ?? {}));
     const carriedLine = () =>
       carried.size > 0 && data("What earlier passes carried", Object.fromEntries(carried));
     const ledgerLine = () =>
       ledger.length > 0 &&
       data(
         "What this polish has found so far. In a review, skip a finding that is here as won't fix, defer or ask. Look for regressions in what is here as fix",
-        ledger.map(({ id, file, line, claim, disposition, reason }) => ({
-          ...{ id, file, line, claim, disposition, reason },
+        ledger.map(({ id, file, line, claim, disposition, reason, decision }) => ({
+          ...{ id, file, line, claim, disposition, reason, decision },
         })),
       );
 
-    const fix = Effect.fn(function* (name: string, entries: ReadonlyArray<Entry>) {
+    const fix = Effect.fn(function* (name: string, entries: ReadonlyArray<Recorded>) {
       const ids = entries.map(({ id }) => id);
       const { value: fixes } = yield* agent(name, {
-        ...inside(place),
+        thread: lead,
+        ...PATIENCE,
         brief: brief(
-          `Fix these findings on the branch checked out at \`${checkout}\`, whose change is \`${fixedPoint}..HEAD\`. Run every command there.`,
-          specLine,
+          `Fix these findings on the branch checked out at \`${checkout}\`, whose change is \`${fixedPoint}..HEAD\`. Run every command there. Where one holds a \`decision\`, the user made it: follow it.`,
           ledgerLine(),
           carriedLine(),
           data("The findings", entries),
@@ -292,7 +275,15 @@ const polish = workflow(
         returns: Fixes(ids),
       });
       for (const { id, reason } of fixes.leftAlone) {
-        if (ids.includes(id)) change(id, { disposition: "won't fix", reason });
+        ledger = ledger.map((entry) =>
+          entry.id === id && ids.includes(id)
+            ? {
+                ...entry,
+                disposition: "won't fix",
+                reason: [entry.decision, reason].filter(Boolean).join(". It was left alone: "),
+              }
+            : entry,
+        );
       }
       record(
         fixes.noted.map((finding) => ({
@@ -308,173 +299,149 @@ const polish = workflow(
       return fixes;
     });
 
-    const asked = new Set<number>();
-    let from = fixedPoint;
-    let reviewFrom = fixedPoint;
-    let effort = quick ? "medium" : "high";
-    let qa = live;
-    let round = 1;
-    let head = start;
+    /** What the next round reads, or nothing when these fixes need no second look. */
+    const after = (fixes: typeof Fixed.Type | undefined, began: string, head: string) =>
+      quick || fixes === undefined || fixes.reach === "none" || head === began
+        ? undefined
+        : {
+            from: fixes.reach === "reshaped" ? fixedPoint : began,
+            effort: fixes.reach === "local" ? "low" : "medium",
+            qa: live && fixes.visible,
+          };
 
-    while (true) {
+    let head = start;
+    let round = 0;
+    let dense = false;
+    let next: ReturnType<typeof after> = {
+      from: fixedPoint,
+      effort: quick ? "medium" : "high",
+      qa: live,
+    };
+    if (earlier !== undefined) {
+      const fixes = yield* fix(
+        "decided",
+        ledger.filter(({ id }) => decided.includes(id)),
+      );
+      head = yield* headAt("decided-head");
+      next = after(fixes, start, head);
+    }
+
+    while (next !== undefined) {
+      round += 1;
+      if (round > 1) yield* title(`Polish ${branch}, round ${round}`);
+      const { from, effort, qa } = next;
+      const reviewFrom = dense ? fixedPoint : from;
       const at = (name: string) => `round-${round}/${name}`;
       const began = head;
 
-      let fixes = yield* busy(
-        Effect.gen(function* () {
-          const pass = (name: string, start: string, ...task: ReadonlyArray<string>) =>
-            agent(at(name), {
-              ...inside(place),
-              brief: passBrief(
-                { checkout, from: start, to: head },
-                ...task,
-                specLine,
-                ledgerLine(),
-                carriedLine(),
-              ),
-              returns: Pass,
-            }).pipe(Effect.map(({ value }) => ({ name, ...value })));
-
-          const passes = yield* Effect.all(
-            [
-              pass(
-                "checks",
-                from,
-                "Run the project's tests, typecheck, and lint that cover the change, in their read-only forms. Return each failure the branch caused as a finding. List in `carry` the failures it didn't cause, so that nobody chases them.",
-              ),
-              pass("code-review", reviewFrom, codeReview(effort, { from: reviewFrom, to: head })),
-              ...(quick && spec === null ? [] : [pass("spec-review", from, specReview(from))]),
-              ...(qa
-                ? [
-                    pass(
-                      "qa",
-                      from,
-                      QA,
-                      "Build the test data its flows need, unless an earlier pass carried it. Return it in `carry`: each fixture with how to reach it (ID, URL, or sign-in), and where its flow's effects land outside the app, such as a CRM record or an analytics event.",
-                    ),
-                  ]
-                : []),
-            ],
-            { concurrency: "unbounded" },
-          );
-          for (const { name, problem, carry } of passes) {
-            if (problem !== null) problems.push(`Round ${round}, ${name}: ${problem}`);
-            if (carry !== null) carried.set(name, carry);
-          }
-
-          const found = passes
-            .flatMap(({ name, findings }) =>
-              findings.map((finding) => ({ pass: name, ...finding })),
-            )
-            .map((finding, index) => ({ number: index + 1, ...finding }));
-          if (found.length === 0) return undefined;
-
-          const triage = yield* agent(at("triage"), {
-            ...inside(place),
-            brief: brief(
-              `Triage what round ${round} of a polish found on the branch checked out at \`${checkout}\`. Change nothing.`,
-              specLine,
-              triageRules,
-              round > 1 && laterRounds,
-              ledgerLine(),
-              data("The findings", found),
-            ),
-            returns: Triage(found.map(({ number }) => number)),
-          });
-          const entries = record(
-            triage.value.entries.map((entry) => {
-              const late =
-                round > SENSITIVE_THROUGH_ROUND || (round >= ASK_FROM_ROUND && !entry.sensitive);
-              return late && entry.disposition === "fix" && entry.severity !== "nit"
-                ? {
-                    ...entry,
-                    disposition: "ask" as const,
-                    reason: `Still turning up in round ${round}, so the fixes may not be converging.`,
-                  }
-                : entry;
-            }),
-          );
-          const toFix = entries.filter(({ disposition }) => disposition === "fix");
-          return toFix.length === 0 ? undefined : yield* fix(at("fix"), toFix);
-        }),
-      );
-      const dense = round === 1 && (fixes?.fixed.length ?? 0) >= DENSE;
-
-      // The questions wait for the end of the rounds, so that everything else is done by then.
-      if (quick || fixes === undefined || fixes.reach === "none") {
-        const open = ledger.filter(
-          ({ id, disposition }) => disposition === "ask" && !asked.has(id),
-        );
-        yield* Effect.all(
-          open.map((entry) =>
-            Effect.gen(function* () {
-              asked.add(entry.id);
-              const answer = yield* ask(at(`question-${entry.id}`), {
-                kind: "finding",
-                title: `${branch}: ${entry.claim}`,
-                data: { body: [where(entry), entry.why, `_${entry.reason}_`].join("\n\n") },
-                choices: [
-                  ...choicesFrom(entry.candidates),
-                  OTHER,
-                  { value: WONT_FIX, description: "The code stays as it is." },
-                  { value: LEAVE_OPEN, description: "The report lists it for later." },
-                ],
-                timeout: ANSWER_WITHIN,
-              });
-              const choice = Option.isNone(answer) ? LEAVE_OPEN : answer.value.choice;
-              if (choice === LEAVE_OPEN) return;
-              change(entry.id, {
-                disposition: choice === WONT_FIX ? "won't fix" : "fix",
-                reason: `The user decided: ${said(answer)}`,
-              });
-            }),
+      const pass = (name: string, start: string, ...task: ReadonlyArray<string>) =>
+        agent(at(name), {
+          ...inside(place),
+          brief: passBrief(
+            { checkout, from: start, to: head },
+            ...task,
+            specLine,
+            ledgerLine(),
+            carriedLine(),
           ),
-          { concurrency: "unbounded" },
-        );
-        const decided = ledger.filter(
-          ({ id, disposition }) => disposition === "fix" && open.some((entry) => entry.id === id),
-        );
-        fixes = decided.length === 0 ? undefined : yield* busy(fix(at("answers"), decided));
+          returns: Pass,
+        }).pipe(Effect.map(({ value }) => ({ name, ...value })));
+
+      const passes = yield* Effect.all(
+        [
+          pass(
+            "checks",
+            from,
+            "Run the project's tests, typecheck, and lint that cover the change, in their read-only forms. Return each failure the branch caused as a finding. List in `carry` the failures it didn't cause, so that nobody chases them.",
+          ),
+          pass("code-review", reviewFrom, codeReview(effort, { from: reviewFrom, to: head })),
+          ...(quick && spec === null ? [] : [pass("spec-review", from, specReview(from))]),
+          ...(qa
+            ? [
+                pass(
+                  "qa",
+                  from,
+                  QA,
+                  "Build the test data its flows need, unless an earlier pass carried it. Return it in `carry`: each fixture with how to reach it (ID, URL, or sign-in), and where its flow's effects land outside the app, such as a CRM record or an analytics event.",
+                ),
+              ]
+            : []),
+        ],
+        { concurrency: "unbounded" },
+      );
+      for (const { name, problem, carry } of passes) {
+        if (problem !== null) problems.push(`Round ${round}, ${name}: ${problem}`);
+        if (carry !== null) carried.set(name, carry);
       }
 
-      head = yield* headAt(at("head"));
-      if (quick || fixes === undefined || fixes.reach === "none" || head === began) break;
+      const found = passes
+        .flatMap(({ name, findings }) => findings.map((finding) => ({ pass: name, ...finding })))
+        .map((finding, index) => ({ number: index + 1, ...finding }));
+      if (found.length === 0) break;
 
-      from = fixes.reach === "reshaped" ? fixedPoint : began;
-      reviewFrom = dense ? fixedPoint : from;
-      effort = fixes.reach === "local" ? "low" : "medium";
-      qa = live && fixes.visible;
-      round += 1;
-      yield* title(`Polish ${branch}, round ${round}`);
+      const triage = yield* agent(at("triage"), {
+        ...inside(place),
+        brief: brief(
+          `Triage what round ${round} of a polish found on the branch checked out at \`${checkout}\`. Change nothing.`,
+          specLine,
+          triageRules,
+          (round > 1 || earlier !== undefined) && laterRounds,
+          ledgerLine(),
+          data("The findings", found),
+        ),
+        returns: Triage(found.map(({ number }) => number)),
+      });
+      const entries = record(
+        triage.value.entries.map((entry) => {
+          const late =
+            round > SENSITIVE_THROUGH_ROUND || (round >= ASK_FROM_ROUND && !entry.sensitive);
+          return late && entry.disposition === "fix" && entry.severity !== "nit"
+            ? {
+                ...entry,
+                disposition: "ask" as const,
+                reason: `Still turning up in round ${round}, so the fixes may not be converging.`,
+              }
+            : entry;
+        }),
+      );
+      const toFix = entries.filter(({ disposition }) => disposition === "fix");
+      const fixes = toFix.length === 0 ? undefined : yield* fix(at("fix"), toFix);
+      dense = round === 1 && (fixes?.fixed.length ?? 0) >= DENSE;
+      head = yield* headAt(at("head"));
+      next = after(fixes, began, head);
     }
 
     // ---- Simplify, deslop, squash ----
 
-    const { value: tidy } = yield* busy(
-      agent("tidy", {
-        ...inside(place),
-        brief: brief(
-          `Tidy the branch checked out at \`${checkout}\`, whose change is \`${fixedPoint}..HEAD\`. Run every command there.`,
-          `1. Run \`/simplify\` over that change, then commit per \`/commit\`.
+    const tidyFrom = earlier === undefined ? fixedPoint : start;
+    const { value: tidy } = yield* agent("tidy", {
+      thread: lead,
+      ...PATIENCE,
+      brief: brief(
+        `Tidy the branch checked out at \`${checkout}\`, over the change \`${tidyFrom}..HEAD\`. Run every command there.`,
+        `1. Run \`/simplify\` over that change, then commit per \`/commit\`.
 2. Run \`/deslop\` over it, then commit per \`/commit\`.
 3. When the commits since \`${start}\` changed anything, run the checks that cover them. Fix each failure they caused, and commit.`,
-          uncommitted !== "" && `Leave these changes uncommitted:\n\n${uncommitted}`,
-          ledgerLine(),
-          "Return in `failures` each check you couldn't get to pass, but not one that already failed before these commits. The history is squashed afterwards, so also write two commit messages per `/commit`: `fixSubject`, a `fix` subject line for everything the ledger holds as fix, and `refactorMessage`, a whole `refactor` message for what you changed.",
-        ),
-        returns: Schema.Struct({
-          failures: Schema.Array(Schema.String),
-          fixSubject: Schema.String,
-          refactorMessage: Schema.String,
-        }),
+        uncommitted !== "" && `Leave these changes uncommitted:\n\n${uncommitted}`,
+        earlier !== undefined &&
+          earlier.failures.length > 0 &&
+          data("Checks that failed last time, to return again if they still do", earlier.failures),
+        ledgerLine(),
+        "Return in `failures` each check you couldn't get to pass, but not one that already failed before the branch's polish. The history is squashed afterwards, so also write two commit messages per `/commit`: `fixSubject`, a `fix` subject line for everything the ledger holds as fix that was fixed since that commit, and `refactorMessage`, a whole `refactor` message for what you changed here.",
+      ),
+      returns: Schema.Struct({
+        failures: Schema.Array(Schema.String),
+        fixSubject: Schema.String,
+        refactorMessage: Schema.String,
       }),
-    );
+    });
     const end = yield* headAt("end");
-    const withDisposition = (disposition: string) =>
-      ledger.filter((entry) => entry.disposition === disposition);
     const fixMessage = [
       tidy.fixSubject,
-      withDisposition("fix")
+      ledger
+        .filter(
+          ({ id, disposition }) => disposition === "fix" && (id > recorded || decided.includes(id)),
+        )
         .map(({ claim }) => `- ${claim}`)
         .join("\n"),
     ].join("\n\n");
@@ -527,40 +494,221 @@ const polish = workflow(
         after: git(checkout, "diff", "--shortstat", fixedPoint, end),
       }),
     );
-    const needs = needsYou(ledger, problems, tidy.failures);
     return {
-      open: withDisposition("ask").length > 0 || problems.length > 0,
-      needsYou: needs,
-      report: [
-        [
-          needs.length > 0 ? "The branch has items that need you." : "The branch is ready.",
-          `${round} round${round === 1 ? "" : "s"}${round > 3 ? ", more than usual" : ""}.`,
-          `Diff before: ${size.before || "empty"}. After: ${size.after || "empty"}.`,
-          quick &&
-            "This was a quick polish: one round, no browser QA, no second look at the fixes.",
-          squashed === null && "Some commits were already pushed, so the history was not squashed.",
-        ]
-          .filter(Boolean)
-          .join(" "),
-        sections([
-          [
-            "## Fixed",
-            withDisposition("fix").map(
-              (entry) => `- **${entry.severity}** ${where(entry)}: ${entry.claim}`,
-            ),
-          ],
-          [
-            "## Won't fix",
-            withDisposition("won't fix").map(
-              (entry) => `- ${where(entry)}: ${entry.claim} _${entry.reason}_`,
-            ),
-          ],
-          ["## Needs you", needs],
-        ]),
+      ...{ lead, spec, uncommitted, live: visibleApp, ledger, problems },
+      carried: Object.fromEntries(carried),
+      failures: tidy.failures,
+      rounds: (earlier?.rounds ?? 0) + round,
+      squashed: squashed !== null && (earlier?.squashed ?? true),
+      before: earlier?.before ?? size.before,
+      after: size.after,
+    };
+  }, busy),
+);
+
+/** What a polish leaves for you: what wasn't checked, then open questions, then separate work. */
+const reportOf = (polished: Polished, quick = false) => {
+  const { ledger, problems, failures, rounds, spec, uncommitted } = polished;
+  const sorted = (disposition: string) =>
+    ledger.filter((entry) => entry.disposition === disposition);
+  const line = (entry: Recorded, why = entry.decision) =>
+    [`- **${entry.severity}** ${where(entry)}: ${entry.claim}`, why && `_${why}_`]
+      .filter(Boolean)
+      .join(" ");
+  const needsYou = [
+    ...problems.map((problem) => `- A pass didn't run. ${problem}`),
+    ...failures.map((failure) => `- Failing check: ${failure}`),
+    ...sorted("ask").flatMap((entry) => [
+      line(entry, entry.reason),
+      ...entry.candidates.map((candidate, index) => `  ${index + 1}. ${candidate}`),
+    ]),
+    ...sorted("defer").map((entry) => `- Separate work, ${where(entry)}: ${entry.claim}`),
+  ];
+  return {
+    /** Whether a question is still open or a pass didn't run, so the branch isn't reviewed yet. */
+    open: sorted("ask").length > 0 || problems.length > 0,
+    needsYou,
+    report: [
+      [
+        needsYou.length > 0 ? "The branch has items that need you." : "The branch is ready.",
+        `${rounds} round${rounds === 1 ? "" : "s"}${rounds > 3 ? ", more than usual" : ""}.`,
+        `Diff before: ${polished.before || "empty"}. After: ${polished.after || "empty"}.`,
+        quick && "This was a quick polish: one round, no browser QA, no second look at the fixes.",
+        spec === null && "No spec turned up, so it was judged against what its commits say.",
+        uncommitted !== "" && `Left uncommitted: ${uncommitted}`,
+        !polished.squashed && "Some commits were already pushed, so the history was not squashed.",
       ]
         .filter(Boolean)
-        .join("\n\n"),
+        .join(" "),
+      sections([
+        ["## Fixed", sorted("fix").map((entry) => line(entry))],
+        ["## Won't fix", sorted("won't fix").map((entry) => line(entry, entry.reason))],
+        ["## Needs you", needsYou],
+      ]),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  };
+};
+
+// ---- Questions, which come once the work they are about is done ----
+
+type Question = Parameters<typeof ask>[1];
+type PullRequest = { readonly project: string; readonly url: string };
+
+const LEAVE = "leave it";
+
+/** Takes back a run's questions about a pull request once someone merges or closes it. */
+const watchPr = workflow(
+  "watch-pr",
+  {
+    version: 1,
+    payload: Schema.Struct({
+      project: Schema.String,
+      url: Schema.String,
+      run: Schema.String,
+      questions: Schema.Array(Schema.String),
+    }),
+  },
+  Effect.fn(function* ({ project, url, run, questions }) {
+    yield* title(`Watch ${url}`);
+    yield* pullRequests.wait("ended", { project, url }, { until: "merged" });
+    yield* step(
+      "withdraw",
+      { returns: Schema.Void },
+      Effect.forEach(
+        questions,
+        (name) => withdraw({ run, name, reason: "The pull request was merged or closed." }),
+        { discard: true },
+      ),
+    );
+  }),
+);
+
+/** Asks every question at once. One about a pull request goes unanswered when that ends first. */
+const askAll = Effect.fn(function* (
+  run: { readonly id: string },
+  pr: PullRequest | undefined,
+  questions: Readonly<Record<string, Question>>,
+) {
+  const names = Object.keys(questions);
+  const answers = Effect.all(
+    names.map((name) => ask(name, questions[name])),
+    { concurrency: "unbounded" },
+  );
+  if (pr === undefined || names.length === 0) return yield* answers;
+  const watch = `${names[0]}/watch`;
+  const key = `${run.id}/${watch}/`;
+  const [answered] = yield* Effect.all(
+    [
+      Effect.gen(function* () {
+        const answered = yield* answers;
+        yield* step(
+          `${watch}/stop`,
+          { returns: Schema.Void },
+          Effect.gen(function* () {
+            for (const { id } of yield* runs({ workflow: watchPr, keyPrefix: key })) {
+              yield* cancel(id, "every question was answered");
+            }
+          }),
+        );
+        return answered;
+      }),
+      invoke(watch, watchPr, { ...pr, run: run.id, questions: names }, { key }),
+    ],
+    { concurrency: "unbounded" },
+  );
+  return answered;
+});
+
+/**
+ * Polishes a branch, then asks about the fixes it couldn't decide, and polishes again with the ones
+ * you pick. `publish` runs before the questions, so that they are about work you can read.
+ */
+const polishAndAsk = Effect.fn(function* <R>(
+  run: { readonly id: string },
+  branch: typeof Branch.Type,
+  publish: (turn: number, polished: Polished) => Effect.Effect<PullRequest | undefined, never, R>,
+) {
+  const OTHER = { value: "something else", requireReason: true, description: "Say what." };
+  const WONT_FIX = "won't fix";
+  const asked = new Set<number>();
+  let earlier: Polished | undefined;
+  let decided: ReadonlyArray<number> = [];
+  for (let turn = 1; ; turn++) {
+    const ended = yield* invoke(`polish-${turn}`, polishRounds, { ...branch, earlier, decided });
+    if (ended.outcome !== "completed") return ended;
+    const polished = ended.value;
+    const pr = yield* publish(turn, polished);
+    const open = polished.ledger.filter(
+      ({ id, disposition }) => disposition === "ask" && !asked.has(id),
+    );
+    const answers = yield* askAll(
+      run,
+      pr,
+      Object.fromEntries(
+        open.map((entry) => [
+          `fix-${entry.id}`,
+          {
+            kind: "finding",
+            title: entry.claim,
+            links: pr === undefined ? [] : [{ label: "The pull request", url: pr.url }],
+            data: { body: [where(entry), entry.why, `_${entry.reason}_`].join("\n\n") },
+            choices: [
+              ...new Set(entry.candidates.map((candidate) => candidate.trim()).filter(Boolean)),
+              OTHER,
+              { value: WONT_FIX, description: "The code stays as it is." },
+              { value: LEAVE, description: "The report lists it for later." },
+            ],
+          },
+        ]),
+      ),
+    );
+    // The pull request ended before you had answered, so there is nothing left to fix on it.
+    if (pr !== undefined && answers.some(Option.isNone)) {
+      return { outcome: "completed" as const, value: polished };
+    }
+    const decisions = new Map(
+      open.flatMap(({ id }, index) => {
+        asked.add(id);
+        const answer = Option.getOrUndefined(answers[index]);
+        return answer === undefined || answer.choice === LEAVE ? [] : [[id, answer] as const];
+      }),
+    );
+    earlier = {
+      ...polished,
+      ledger: polished.ledger.map((entry) => {
+        const answer = decisions.get(entry.id);
+        if (answer === undefined) return entry;
+        const { choice, reason } = answer;
+        const decision = `You decided: ${choice}${reason ? ` (${reason})` : ""}`;
+        return choice === WONT_FIX
+          ? { ...entry, disposition: "won't fix" as const, reason: decision, decision }
+          : { ...entry, disposition: "fix" as const, decision };
+      }),
     };
+    decided = [...decisions].flatMap(([id, { choice }]) => (choice === WONT_FIX ? [] : [id]));
+    if (decided.length === 0) return { outcome: "completed" as const, value: earlier };
+  }
+});
+
+workflow(
+  "polish",
+  {
+    version: 1,
+    payload: Branch,
+    returns: Schema.Struct({
+      open: Schema.Boolean,
+      needsYou: Schema.Array(Schema.String),
+      report: Schema.String,
+    }),
+    asks: { finding: "Fixes to decide" },
+  },
+  Effect.fn(function* (input, run) {
+    yield* title(`Polish ${input.checkout.split("/").at(-1)}`);
+    const polished = yield* polishAndAsk(run, input, () => Effect.succeed(undefined));
+    if (polished.outcome !== "completed") return yield* stop(polished.reason);
+    return reportOf(polished.value, input.quick);
   }),
 );
 
@@ -625,8 +773,9 @@ const shipIt = workflow(
       model: Schema.optional(Model),
     }),
     returns: ShipReport,
+    asks: { held: "Pull requests on hold" },
   },
-  Effect.fn(function* (input) {
+  Effect.fn(function* (input, run) {
     const { project, checkout = project } = input;
     const pr = { project, url: input.pr };
     yield* subject(input.pr);
@@ -695,7 +844,7 @@ const shipIt = workflow(
         ({ at, concern, check }) => `${name}, ${at}: ${concern} To clear it: ${check}`,
       ),
     );
-    const report = [
+    const ruled = [
       `**${holds.length === 0 ? "Merge" : "Hold"}** at ${head}`,
       sections([
         ["### Holds", holds.map((hold) => `- ${hold}`)],
@@ -709,10 +858,34 @@ const shipIt = workflow(
       ]),
     ].join("\n\n");
     if (input.comment === true) {
-      yield* step("comment", { returns: Schema.Void }, pullRequests.comment(pr, report));
+      yield* step("comment", { returns: Schema.Void }, pullRequests.comment(pr, ruled));
     }
-    if (holds.length > 0) return { outcome: "hold", detail: holds, report };
-    if (input.dryRun === true) return { outcome: "merge", detail: ruling.followUps, report };
+    if (input.dryRun === true) {
+      return holds.length > 0
+        ? { outcome: "hold", detail: holds, report: ruled }
+        : { outcome: "merge", detail: ruling.followUps, report: ruled };
+    }
+    let report = ruled;
+    if (holds.length > 0) {
+      const [answer] = yield* askAll(run, pr, {
+        held: {
+          kind: "held",
+          title: `Merge ${name}?`,
+          links: [{ label: name, url: input.pr }],
+          data: { body: ruled },
+          choices: [
+            {
+              value: "merge it",
+              description: "Merges the commit the judge read, and no later one.",
+            },
+            { value: LEAVE, description: "It stays open for you." },
+          ],
+        },
+      });
+      const choice = Option.isNone(answer) ? undefined : answer.value.choice;
+      if (choice === LEAVE) return { outcome: "hold", detail: holds, report };
+      report = `${ruled}\n\n${choice === undefined ? "The PR ended before you answered." : "You chose to merge it."}`;
+    }
 
     // ---- Merge ----
 
@@ -747,7 +920,7 @@ const shipIt = workflow(
 
 // ==== work-on ====
 
-/** How many times an agent may push or rerun to get one pull request's checks passing. */
+/** How many times an agent may push or rerun before it asks you what to do. */
 const UNBLOCK_TRIES = 4;
 
 const unblockRules = `Do one of these, then stop. T3 Code waits for the checks and comes back to you if they still don't pass.
@@ -792,8 +965,9 @@ const workOnItem = workflow(
       model: Schema.optional(Model),
     }),
     returns: ItemReport,
+    asks: { finding: "Fixes to decide", stuck: "Pull requests that are stuck" },
   },
-  Effect.fn(function* (input) {
+  Effect.fn(function* (input, run) {
     const { project, base, item, model } = input;
     yield* title(`${item.id} ${item.title}`);
     let report = { needsYou: [], stages: {} } as Omit<
@@ -808,15 +982,16 @@ const workOnItem = workflow(
 
     // ---- Implement ----
 
-    const { value: built } = yield* busy(
+    const { value: built, thread: lead } = yield* busy(
       agent("implement", {
+        title: `${item.id}: ${item.title}`,
         project,
         workspace: { type: "worktree", baseRef: `origin/${base}`, startFromOrigin: true },
         model,
         ...PATIENCE,
         timeout: "8 hours",
         brief: brief(
-          `Implement this work item in your worktree, on the branch it is on.\n\n# ${item.id}: ${item.title}\n\n${item.spec}`,
+          `Implement this work item in your worktree, on the branch it is on. This thread leads the work item: you will be asked here to make its review's fixes, open its PR, and get its checks passing.\n\n# ${item.id}: ${item.title}\n\n${item.spec}`,
           "Use `/mattpocock-skills:tdd` where possible. The seams the spec names count as agreed; where it names none, pick them and report your choice. Run typechecking and single test files regularly, and the full test suite once at the end. Commit everything to the branch per `/commit`. Don't push, and don't open a PR.",
           "Return `done`, the root of your worktree in `checkout`, its `branch`, and a `summary` that names the seams you picked. When you can't finish, set `done` to false and say why in `summary`.",
         ),
@@ -833,80 +1008,111 @@ const workOnItem = workflow(
     if (!built.done) return ended("failed", `Implement: ${built.summary}`);
     if (checkout === project) return ended("failed", "Implement: it worked outside its worktree.");
 
-    // ---- Polish ----
+    // ---- Polish, and open the pull request ----
 
-    const polished = yield* invoke("polish", polish, {
-      project,
-      checkout,
-      base,
-      spec: item.spec,
-      quick: input.quick,
-      model,
-    });
+    let pr: PullRequest | undefined;
+    const polished = yield* polishAndAsk(
+      run,
+      { project, checkout, base, spec: item.spec, quick: input.quick, model, lead },
+      (turn, soFar) =>
+        Effect.gen(function* () {
+          if (input.noPr) return undefined;
+          const { open, report: polishReport } = reportOf(soFar, input.quick);
+          const { value } = yield* agent(`pr-${turn}`, {
+            thread: lead,
+            ...PATIENCE,
+            brief: brief(
+              pr === undefined
+                ? `Run \`/pr\` for the branch checked out at \`${checkout}\`, against \`${base}\`. Open it ${open ? "as a draft, because its polish left something open" : "ready for review"}. Return its URL.`
+                : `Push the branch's new commits to ${pr.url}, then run \`/pr\` to bring its title and body up to date. Leave it a draft. Return its URL.`,
+              data("What polish reported", polishReport),
+            ),
+            returns: Schema.Struct({ url: Schema.String }),
+          });
+          pr = { project, url: value.url };
+          yield* subject(value.url);
+          return pr;
+        }),
+    );
     if (polished.outcome !== "completed") {
       return ended("failed", `Polish ${polished.outcome}: ${polished.reason}`);
     }
-    const { open, needsYou: needs, report: polishReport } = polished.value;
-    report = { ...report, needsYou: needs, stages: { ...report.stages, polish: polishReport } };
-    if (input.noPr) return ended("branch only");
-
-    // ---- Open the pull request ----
-
-    const opened = yield* agent("open-pr", {
-      ...inside({ project, checkout, model }),
-      brief: brief(
-        `Run \`/pr\` for the branch checked out at \`${checkout}\`, against \`${base}\`. Open it ${open ? "as a draft, because its polish left something open" : "ready for review"}. Return its URL.`,
-        `The work item it delivers:\n\n${item.spec}`,
-        data("What the implementer reported", built.summary),
-        data("What polish reported", polishReport),
-      ),
-      returns: Schema.Struct({ url: Schema.String }),
-    });
-    const { url } = opened.value;
-    const pr = { project, url };
+    const { open, needsYou, report: polishReport } = reportOf(polished.value, input.quick);
+    report = { ...report, needsYou, stages: { ...report.stages, polish: polishReport } };
+    if (pr === undefined) return ended("branch only");
+    const { url } = pr;
     report = { ...report, pr: url };
-    yield* subject(url);
+    const standing = yield* step(
+      "ready",
+      { returns: Schema.String, retry: RETRY },
+      Effect.gen(function* () {
+        const now = yield* pullRequests.read({ project, url });
+        if (!open && now.state === "open" && now.isDraft) yield* gh(checkout, "pr", "ready", url);
+        return now.state;
+      }),
+    );
+    if (standing === "merged") return ended("merged");
     if (open) return ended("draft");
     if (!input.ship) return ended("PR open");
 
     // ---- Get its checks passing ----
 
-    let thread = opened.thread;
     let evidence = polishReport;
+    let tries = 0;
+    let words = "";
     for (let n = 1; ; n++) {
       const at = yield* pullRequests.wait(`checks-${n}`, pr, {
         until: "checks",
         timeout: "5 hours",
       });
-      if (Option.isNone(at))
-        return ended("not ready", "Its checks were still running after 5 hours.");
-      const { state, checks, mergeability } = at.value;
-      if (state === "merged") return ended("merged");
-      if (state === "closed") return ended("not ready", "It was closed.");
-      if (checks !== "failing" && mergeability !== "conflicting") break;
-      if (n > UNBLOCK_TRIES)
-        return ended("not ready", `Still blocked after ${UNBLOCK_TRIES} tries.`);
-      const unblocked = yield* busy(
-        agent(`unblock-${n}`, {
-          thread,
-          ...PATIENCE,
-          brief: brief(
-            `${url} doesn't merge yet: its checks are ${checks}, and it is ${mergeability}. Work in \`${checkout}\`, and read the failures with \`gh pr checks\` and \`gh run view <run-id> --log-failed\`.`,
-            unblockRules,
-          ),
-          returns: Schema.Struct({
-            outcome: Schema.Literals(["acted", "stuck"]),
-            reason: Schema.String,
-          }),
-        }),
-      );
-      thread = unblocked.thread;
-      evidence = `${evidence}\n\nAfter the polish, to unblock the PR: ${unblocked.value.reason}`;
-      report = {
-        ...report,
-        stages: { ...report.stages, [`unblock ${n}`]: unblocked.value.reason },
-      };
-      if (unblocked.value.outcome === "stuck") return ended("not ready", unblocked.value.reason);
+      let stuck = "Its checks were still running after 5 hours.";
+      if (Option.isSome(at)) {
+        const { state, checks, mergeability } = at.value;
+        if (state === "merged") return ended("merged");
+        if (state === "closed") return ended("not ready", "It was closed.");
+        if (checks !== "failing" && mergeability !== "conflicting") break;
+        stuck = `Still blocked after ${UNBLOCK_TRIES} tries.`;
+        if (tries < UNBLOCK_TRIES) {
+          tries += 1;
+          const { value } = yield* busy(
+            agent(`unblock-${n}`, {
+              thread: lead,
+              ...PATIENCE,
+              brief: brief(
+                `${url} doesn't merge yet: its checks are ${checks}, and it is ${mergeability}. Work in \`${checkout}\`, and read the failures with \`gh pr checks\` and \`gh run view <run-id> --log-failed\`.`,
+                words !== "" && `You were stuck, and the user said what to do:\n\n${words}`,
+                unblockRules,
+              ),
+              returns: Schema.Struct({
+                outcome: Schema.Literals(["acted", "stuck"]),
+                reason: Schema.String,
+              }),
+            }),
+          );
+          evidence = `${evidence}\n\nAfter the polish, to unblock the PR: ${value.reason}`;
+          report = { ...report, stages: { ...report.stages, [`unblock ${n}`]: value.reason } };
+          if (value.outcome === "acted") continue;
+          stuck = value.reason;
+        }
+      }
+      const [answer] = yield* askAll(run, pr, {
+        [`stuck-${n}`]: {
+          kind: "stuck",
+          title: `${item.id} is stuck. What next?`,
+          links: [{ label: "The pull request", url }],
+          data: { body: stuck },
+          choices: [
+            { value: "try again", description: "Say what to do, if you know." },
+            { value: LEAVE, description: "The report says what is stuck." },
+          ],
+        },
+      });
+      // Unanswered, the pull request has ended, which the next wait sees.
+      if (Option.isNone(answer)) continue;
+      if (answer.value.choice === LEAVE) return ended("not ready", stuck);
+      tries = 0;
+      words = answer.value.reason ?? "";
+      if (words !== "") evidence = `${evidence}\n\nThe user said how to unblock it: ${words}`;
     }
 
     // ---- Ship ----

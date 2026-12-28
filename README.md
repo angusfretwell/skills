@@ -160,30 +160,34 @@ t3 workflow start work-on --key auth-spec \
   --input '{"project": "/home/me/app", "work": "https://github.com/me/app/issues/12", "ship": true}'
 ```
 
-Questions and reports appear on the Workflows page. A run waits there for your answer, for as long as it takes unless noted below. To talk a question through first, open the thread shown with it.
+A run does all it can without you, then puts its questions on the Workflows page, where they wait for as long as you need. Every question has a choice that leaves things as they are. To talk one through first, open the thread shown with it. A question about a PR closes when someone merges or closes that PR.
 
 #### [`polish`](workflows/work-on.ts)
 
-Reviews, QAs, and fixes a branch in rounds until a round finds nothing serious to fix. Then it asks you about the fixes it couldn't decide, with a choice for each candidate, and makes the ones you pick. Last, it simplifies, deslops, and squashes the branch. A question you don't answer within two days stays open in the report.
+Reviews, QAs, and fixes a branch in rounds until a round finds nothing serious to fix. Then it simplifies, deslops, and squashes the branch. Last, it asks you about the fixes it couldn't decide, with a choice for each candidate. It makes the ones you pick and, unless the polish is `quick`, reviews them. One thread makes every fix, and fresh threads do the reviews and triage.
 
 Input: `checkout`, the branch's working tree. Optional: `project`, `base`, `spec`, `quick`, `model`.
 
 #### [`review-pr`](workflows/review-pr.ts)
 
-Reviews a PR and asks you to agree the triage. Then it drafts the comments as a pending review, which only you can see on GitHub, and asks whether to submit it.
+Reviews a PR and drafts the comments as a pending review, which only you can see on GitHub. Then it shows you the triage and asks whether to submit the review, change something, or leave it.
 
 Input: `pr` (its URL) and `project`. Optional: `passes` (`code-review`, `spec-review`, `qa`), `notes`, `model`.
 
 #### [`ship-it`](workflows/work-on.ts)
 
-Waits for a PR's checks, then merges it without human review when it is ready and a judge rules out every reason to hold it.
+Waits for a PR's checks, then merges it without human review when it is ready and a judge rules out every reason to hold it. If the judge holds it, you choose whether to merge it anyway.
 
 Input: `pr` (its URL) and `project`. Optional: `checkout`, `evidence`, `dryRun`, `comment`, `model`.
 
 #### [`work-on`](workflows/work-on.ts)
 
-Takes a spec or its tickets through implementation, `polish`, and a PR. With `ship`, it gets each PR's checks passing and merges it through `ship-it`. A ticket blocked by another starts once that one's PR merges, whether `ship-it` merges it or you do within 30 days.
+Takes a spec or its tickets through implementation, `polish`, and a PR. With `ship`, it gets each PR's checks passing and merges it through `ship-it`. When a repo marks some checks as required, it fixes only those.
+
+Each ticket has a lead thread, which implements it, makes the fixes from its review, opens the PR, and gets the checks passing. A ticket asks its questions as soon as it finishes, while the others carry on: which fixes to make, what to do about a PR that is stuck, and whether to merge one on hold. Its PR is a draft while a fix is undecided or a review pass didn't run.
+
+A ticket blocked by another starts once that one's PR merges, whether `ship-it` merges it or you do within 30 days.
 
 Input: `project` and `work` (links, paths, or text). Optional: `base`, `noPr`, `ship`, `quick`, `model`.
 
-Across every run on the server, at most four tickets or polish rounds are worked on at once.
+Across every run on the server, at most four tickets or polishes are worked on at once. One that waits for you doesn't count.
