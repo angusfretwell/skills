@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "t3-workflows": {
+      "commit": "f1662436223228309529c5bfec697b3137fa9255",
+      "computedHash": "a0394ced2fd0612c14a6af3cb9e6ad10949153b59ac3d96bc36ecaabebb187c2",
+      "skillPath": "skills/t3-workflows/SKILL.md",
+      "source": "pingdotgg/t3code",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
