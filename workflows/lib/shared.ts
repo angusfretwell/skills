@@ -1,5 +1,5 @@
 // What the workflow files here share. T3 Code loads only the files directly in its workflows
-// folder, so this one registers nothing by itself. After editing it, restart the server.
+// folder, so this one registers nothing by itself.
 import { execFile } from "node:child_process";
 
 // ---- Commands, for use inside a step ----
@@ -35,6 +35,13 @@ export const gh = (cwd: string, ...args: ReadonlyArray<string>) => run(cwd, "gh"
 export const RETRY = { times: 3, schedule: Schedule.exponential("2 seconds") };
 
 // ---- Agents ----
+
+/**
+ * The heavy work, shared by every run on the server: each place runs several agents or the app.
+ * It never holds a question or another workflow, which would keep the place while they wait.
+ */
+export const busy = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  T3.within("work-on", { limit: 4 }, work);
 
 export const Model = Schema.Struct({
   instanceId: Schema.String,
