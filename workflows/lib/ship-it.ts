@@ -63,11 +63,13 @@ export const shipIt = workflow(
   Effect.fn(function* (input, run) {
     const { project, checkout = project } = input;
     const pr = { project, url: input.pr };
+
     yield* subject(input.pr);
 
     // #region Readiness
 
     yield* pullRequests.wait("checks", pr, { until: "checks", timeout: "3 hours" });
+
     const { name, head, unready } = yield* step(
       "readiness",
       {
@@ -84,6 +86,7 @@ export const shipIt = workflow(
         const waiting = (required.length > 0 ? required : now.checks).filter(
           ({ status }) => !["success", "skipped", "neutral"].includes(status),
         );
+
         return {
           name: `#${now.number} ${now.title}`,
           head: now.headSha,
@@ -99,6 +102,7 @@ export const shipIt = workflow(
       }),
     );
     yield* title(`Ship ${name}`);
+
     if (unready.length > 0) {
       return {
         outcome: "not ready",
@@ -121,6 +125,7 @@ export const shipIt = workflow(
       ),
       returns: Ruling,
     });
+
     const grounds = [
       ["Unmet precondition", ruling.unmetPrecondition],
       ["Unblessed one-way door", ruling.unblessedOneWayDoor],
@@ -144,14 +149,17 @@ export const shipIt = workflow(
         ["### Follow-ups", ruling.followUps.map((item) => `- ${item}`)],
       ]),
     ].join("\n\n");
-    if (input.comment === true) {
+
+    if (input.comment) {
       yield* step("comment", { returns: Schema.Void }, pullRequests.comment(pr, ruled));
     }
-    if (input.dryRun === true) {
+
+    if (input.dryRun) {
       return holds.length > 0
         ? { outcome: "hold", detail: holds, report: ruled }
         : { outcome: "merge", detail: ruling.followUps, report: ruled };
     }
+
     let report = ruled;
     if (holds.length > 0) {
       const [answer] = yield* askAll(run, pr, {
@@ -170,8 +178,12 @@ export const shipIt = workflow(
         },
       });
       const choice = Option.isNone(answer) ? undefined : answer.value.choice;
+
       if (choice === LEAVE) return { outcome: "hold", detail: holds, report };
-      report = `${ruled}\n\n${choice === undefined ? "The PR ended before you answered." : "You chose to merge it."}`;
+
+      const verdict =
+        choice === undefined ? "The PR ended before you answered." : "You chose to merge it.";
+      report = `${ruled}\n\n${verdict}`;
     }
 
     // #endregion
@@ -183,20 +195,30 @@ export const shipIt = workflow(
       { returns: Schema.Void },
       Effect.gen(function* () {
         if ((yield* pullRequests.read(pr)).state === "merged") return;
+
         const [, repository] = /^https?:\/\/([^/]+\/[^/]+\/[^/]+)\/pull\//.exec(input.pr) ?? [];
         const method = yield* gh(
           checkout,
-          ...["repo", "view", repository, "--json", "viewerDefaultMergeMethod"],
-          ...["--jq", ".viewerDefaultMergeMethod"],
+          "repo",
+          "view",
+          repository,
+          "--json",
+          "viewerDefaultMergeMethod",
+          "--jq",
+          ".viewerDefaultMergeMethod",
         );
+
         // `pullRequests.act` can't name the commit it merges, and only the judged one may merge.
         const pinned = ["--match-head-commit", head];
         yield* gh(checkout, "pr", "merge", input.pr, `--${method.toLowerCase()}`, ...pinned);
       }),
     );
     if (merge.outcome === "failed") return { outcome: "refused", detail: [merge.reason], report };
+
     const landed = yield* pullRequests.wait("merged", pr, { until: "merged", timeout: "3 hours" });
-    return Option.isSome(landed) && landed.value.state === "merged"
+    const isMerged = Option.isSome(landed) && landed.value.state === "merged";
+
+    return isMerged
       ? { outcome: "merged", detail: ruling.followUps, report }
       : {
           outcome: "refused",

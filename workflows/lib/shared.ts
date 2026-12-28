@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 
 // #region Commands
 
-export const run = (cwd: string, file: string, args: ReadonlyArray<string>, input = "") =>
+export const command = (cwd: string, file: string, args: ReadonlyArray<string>, input = "") =>
   Effect.tryPromise({
     try: (signal) =>
       new Promise<string>((resolve, reject) => {
@@ -17,6 +17,7 @@ export const run = (cwd: string, file: string, args: ReadonlyArray<string>, inpu
           },
           (error, stdout) => (error === null ? resolve(stdout.trim()) : reject(error)),
         );
+
         // A command that exits without reading its input is judged by its exit code.
         child.stdin.on("error", () => {});
         child.stdin.end(input);
@@ -24,8 +25,11 @@ export const run = (cwd: string, file: string, args: ReadonlyArray<string>, inpu
     catch: (cause) => new Error(`${cause.message} (in ${cwd})`),
   });
 
-export const git = (cwd: string, ...args: ReadonlyArray<string>) => run(cwd, "git", args);
-export const gh = (cwd: string, ...args: ReadonlyArray<string>) => run(cwd, "gh", args);
+export const git = (cwd: string, ...args: ReadonlyArray<string>) => command(cwd, "git", args);
+export const gh = (cwd: string, ...args: ReadonlyArray<string>) => command(cwd, "gh", args);
+
+export const defaultBranch = (cwd: string) =>
+  gh(cwd, "repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name");
 
 export const RETRY = { times: 3, schedule: Schedule.exponential("2 seconds") };
 
@@ -81,6 +85,7 @@ export const namesAll = <A>(
 ) =>
   Schema.makeFilter((value: A) => {
     const missing = ids.filter((id) => !named(value).includes(id));
+
     return missing.length === 0 || `it leaves out ${missing.join(", ")}`;
   });
 

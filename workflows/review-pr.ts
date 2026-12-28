@@ -1,6 +1,7 @@
 import {
   brief,
   codeReview,
+  command,
   data,
   Finding,
   gh,
@@ -13,7 +14,6 @@ import {
   PATIENCE,
   QA,
   RETRY,
-  run as command,
   sections,
   specReview,
   where,
@@ -116,10 +116,10 @@ workflow(
       Effect.gen(function* () {
         const now = yield* pullRequests.read({ project, url: input.pr });
         const viewer = yield* gh(project, "api", "user", "--jq", ".login");
-        yield* git(
-          project,
-          ...["fetch", "--quiet", "origin", now.baseBranch, `pull/${now.number}/head`],
-        );
+        const headRef = `pull/${now.number}/head`;
+
+        yield* git(project, "fetch", "--quiet", "origin", now.baseBranch, headRef);
+
         return {
           name: `#${now.number} ${now.title}`,
           state: now.state,
@@ -132,6 +132,7 @@ workflow(
     );
     yield* title(`Review ${pr.name}`);
     if (pr.state !== "open") return yield* stop(`it is ${pr.state}, not open`);
+
     const links = [{ label: pr.name, url: input.pr }];
 
     // #endregion
@@ -149,6 +150,7 @@ workflow(
       ),
       returns: Schema.Struct({ checkout: Schema.String, qa: Schema.Boolean }),
     });
+
     const { checkout, qa } = reviewer.value;
     const over = { checkout, from: pr.base, to: pr.head };
     const tasks = {
@@ -156,6 +158,7 @@ workflow(
       "spec-review": specReview(pr.base),
       qa: QA,
     };
+
     const passes = input.passes ?? PASSES.filter((pass) => pass !== "qa" || qa);
     const results = yield* Effect.all(
       passes.map((pass) =>
@@ -180,29 +183,31 @@ workflow(
 
     const review = <A, I>(name: string, returns: Schema.Codec<A, I>, ...parts: Array<string>) =>
       agent(name, { thread: reviewer.thread, brief: brief(...parts), returns, ...PATIENCE });
+
     const inOrder = (entries: ReadonlyArray<Entry>) =>
       DISPOSITIONS.flatMap((kind) => entries.filter(({ disposition }) => disposition === kind));
-    const numbered = () => entries.map((entry, index) => ({ id: index + 1, ...entry }));
 
-    let {
-      entries,
-      mode: chosen,
-      reply,
-    } = (yield* review(
+    const first = yield* review(
       "triage",
       triaged,
       "Triage what the review's passes found. Change nothing.",
       triageRules,
       data("The findings", found),
-    )).value;
-    entries = inOrder(entries);
+    );
+    let entries = inOrder(first.value.entries);
+    let chosen = first.value.mode;
+    let reply = first.value.reply;
 
+    const numbered = () => entries.map((entry, index) => ({ id: index + 1, ...entry }));
     const mode = () => {
       // GitHub offers only a comment on your own pull request.
       if (pr.own) return "COMMENT";
+
       if (chosen !== null) return chosen;
+
       const worst = entries[0]?.disposition;
       if (worst === "blocker") return "REQUEST_CHANGES";
+
       const partial = results.some(({ problem }) => problem !== null);
       return worst === "question" || partial ? "COMMENT" : "APPROVE";
     };
@@ -217,6 +222,7 @@ workflow(
         sections(
           Object.entries(HEADINGS).map(([kind, heading]) => {
             const under = numbered().filter(({ disposition }) => disposition === kind);
+
             return [
               `### ${heading} (${under.length})`,
               under.flatMap((entry) => [
@@ -245,6 +251,7 @@ workflow(
         data("The triage they read, by the numbers they saw", numbered()),
         "Apply it and return the whole triage again, unchanged where they didn't touch it. A new note is an entry with `note` set and `covers` empty. Set `mode` only when they asked for one. When they asked for an explanation, give it in `reply`; otherwise say there what changed.",
       );
+
       entries = inOrder(changed.value.entries);
       chosen = changed.value.mode ?? chosen;
       reply = changed.value.reply;
@@ -257,6 +264,7 @@ workflow(
     const Draft = Schema.Struct({ id: Schema.Number, url: Schema.String });
     const Drafted = Schema.Struct({ reviewId: Schema.Number });
     let draft: typeof Draft.Type | null = null;
+
     for (let turn = 1; ; turn++) {
       if (comments() > 0) {
         const { value } = yield* review(
@@ -267,17 +275,21 @@ workflow(
           draftRules,
           `Create it in one call, \`gh api ${pr.api} --input <file>\`, with \`commit_id\` set to \`${pr.head}\`, the \`body\`, \`comments[]\` of \`{path, line, side, body}\`, and no \`event\`. GitHub allows the user one pending review per PR. One that is there already holds either notes this triage covers or your last draft, which they may have edited: read it, carry over what they wrote, then delete it. Return the new review's ID.`,
         );
+
         draft = yield* step(
           `drafted-${turn}`,
           { returns: Draft, retry: RETRY },
           Effect.gen(function* () {
             const made = JSON.parse(yield* gh(project, "api", `${pr.api}/${value.reviewId}`));
-            if (made.state === "PENDING" && made.commit_id === pr.head) {
-              return { id: made.id, url: made.html_url };
+            const isDraftOfHead = made.state === "PENDING" && made.commit_id === pr.head;
+
+            if (!isDraftOfHead) {
+              return yield* Effect.fail(
+                new Error(`Review ${made.id} is ${made.state} on ${made.commit_id}, not a draft.`),
+              );
             }
-            return yield* Effect.fail(
-              new Error(`Review ${made.id} is ${made.state} on ${made.commit_id}, not a draft.`),
-            );
+
+            return { id: made.id, url: made.html_url };
           }),
         );
       } else if (draft !== null) {
@@ -313,14 +325,18 @@ workflow(
           { value: "leave it", description: "I submit it from GitHub myself, or not at all." },
         ],
       });
+
       const { choice, reason = "" } = Option.getOrElse(answer, () => ({
         choice: "leave it",
         reason: "",
       }));
+
       if (choice === "leave it") {
         return { url: draft?.url ?? input.pr, mode: mode(), submitted: false };
       }
+
       if (choice === submit && reason.trim() === "") break;
+
       yield* change(`change-${turn}`, reason);
     }
 
@@ -336,15 +352,20 @@ workflow(
         if (draft === null) {
           const approval = JSON.stringify({ commit_id: pr.head, event });
           const args = ["api", pr.api, "--input", "-", "--jq", ".html_url"];
+
           return yield* command(project, "gh", args, approval);
         }
+
         const state = yield* gh(project, "api", `${pr.api}/${draft.id}`, "--jq", ".state");
         const alreadySubmitted = state !== "PENDING";
         if (alreadySubmitted) return draft.url;
-        const send = ["api", `${pr.api}/${draft.id}/events`, "-f", `event=${event}`];
-        return yield* gh(project, ...send, "--jq", ".html_url");
+
+        const endpoint = `${pr.api}/${draft.id}/events`;
+
+        return yield* gh(project, "api", endpoint, "-f", `event=${event}`, "--jq", ".html_url");
       }),
     );
+
     return { url, mode: event, submitted: true };
 
     // #endregion

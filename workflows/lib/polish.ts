@@ -3,7 +3,9 @@ import {
   brief,
   busy,
   codeReview,
+  command,
   data,
+  defaultBranch,
   Finding,
   gh,
   git,
@@ -15,7 +17,6 @@ import {
   PATIENCE,
   QA,
   RETRY,
-  run as command,
   sections,
   specReview,
   Thread,
@@ -28,11 +29,14 @@ const ASK_FROM_ROUND = 3;
 const FIX_SENSITIVE_THROUGH_ROUND = 5;
 const REREAD_ALL_FROM_FIXES = 8;
 
+const WONT_FIX = "won't fix" as const;
+const OTHER = { value: "something else", requireReason: true, description: "Say what." };
+
 const Entry = Schema.Struct({
   ...Finding.fields,
   covers: Schema.Array(Schema.Number),
   severity: Schema.Literals(["blocker", "should", "nit"]),
-  disposition: Schema.Literals(["fix", "won't fix", "defer", "ask"]),
+  disposition: Schema.Literals(["fix", WONT_FIX, "defer", "ask"]),
   reason: Schema.String,
   candidates: Schema.Array(Schema.String),
   sensitive: Schema.Boolean,
@@ -150,17 +154,12 @@ const polishRounds = workflow(
       },
       Effect.gen(function* () {
         const worktrees = yield* git(checkout, "worktree", "list", "--porcelain");
+        const prBase = gh(checkout, "pr", "view", "--json", "baseRefName", "--jq", ".baseRefName");
         const base =
-          input.base ??
-          (yield* gh(checkout, "pr", "view", "--json", "baseRefName", "--jq", ".baseRefName").pipe(
-            Effect.catch(() =>
-              gh(
-                checkout,
-                ...["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"],
-              ),
-            ),
-          ));
+          input.base ?? (yield* prBase.pipe(Effect.catch(() => defaultBranch(checkout))));
+
         yield* Effect.ignore(git(checkout, "fetch", "--quiet", "origin", base));
+
         return {
           project: input.project ?? worktrees.split("\n")[0].replace(/^worktree /, ""),
           branch: yield* git(checkout, "rev-parse", "--abbrev-ref", "HEAD"),
@@ -171,10 +170,12 @@ const polishRounds = workflow(
       }),
     );
     const place = { project, checkout, model: input.model };
+
     yield* title(`Polish ${branch}`);
 
     const headAt = (name: string) =>
       step(name, { returns: Schema.String, retry: RETRY }, git(checkout, "rev-parse", "HEAD"));
+
     const settle = Effect.fn(function* () {
       const scope = yield* agent("scope", {
         ...(input.lead === undefined
@@ -194,8 +195,10 @@ const polishRounds = workflow(
           uncommitted: Schema.String,
         }),
       });
+
       return { ...scope.value, lead: scope.thread };
     });
+
     const { lead, spec, uncommitted, live: visibleApp } = earlier ?? (yield* settle());
     const live = visibleApp && !quick;
     const specLine =
@@ -206,6 +209,7 @@ const polishRounds = workflow(
     const start = yield* headAt("start");
     if (start === fixedPoint) {
       const left = uncommitted === "" ? "" : `, only uncommitted changes: ${uncommitted}`;
+
       return yield* stop(`the branch has no commits to polish${left}`);
     }
 
@@ -222,10 +226,13 @@ const polishRounds = workflow(
         decision: null,
       }));
       ledger = [...ledger, ...added];
+
       return added;
     };
+
     const problems = [...(earlier?.problems ?? [])];
     const carried = new Map(Object.entries(earlier?.carried ?? {}));
+
     const carriedLine = () =>
       carried.size > 0 && data("What earlier passes carried", Object.fromEntries(carried));
     const ledgerLine = () =>
@@ -233,7 +240,13 @@ const polishRounds = workflow(
       data(
         "What this polish has found so far. In a review, skip a finding that is here as won't fix, defer or ask. Look for regressions in what is here as fix",
         ledger.map(({ id, file, line, claim, disposition, reason, decision }) => ({
-          ...{ id, file, line, claim, disposition, reason, decision },
+          id,
+          file,
+          line,
+          claim,
+          disposition,
+          reason,
+          decision,
         })),
       );
 
@@ -251,17 +264,21 @@ const polishRounds = workflow(
         ),
         returns: Fixes(ids),
       });
+
       for (const { id, reason } of fixes.leftAlone) {
+        if (!ids.includes(id)) continue;
+
         ledger = ledger.map((entry) =>
-          entry.id === id && ids.includes(id)
+          entry.id === id
             ? {
                 ...entry,
-                disposition: "won't fix",
+                disposition: WONT_FIX,
                 reason: [entry.decision, reason].filter(Boolean).join(". It was left alone: "),
               }
             : entry,
         );
       }
+
       record(
         fixes.noted.map((finding) => ({
           ...finding,
@@ -273,48 +290,53 @@ const polishRounds = workflow(
           sensitive: false,
         })),
       );
+
       return fixes;
     });
 
-    const after = (fixes: typeof Fixed.Type | undefined, began: string, head: string) =>
-      quick || fixes === undefined || fixes.reach === "none" || head === began
-        ? undefined
-        : {
-            from: fixes.reach === "reshaped" ? fixedPoint : began,
-            effort: fixes.reach === "local" ? "low" : "medium",
-            qa: live && fixes.visible,
-          };
+    const reviewAfter = (fixes: typeof Fixed.Type | undefined, began: string, head: string) => {
+      const changedNothing = fixes === undefined || fixes.reach === "none" || head === began;
+      if (quick || changedNothing) return undefined;
+
+      return {
+        from: fixes.reach === "reshaped" ? fixedPoint : began,
+        effort: fixes.reach === "local" ? "low" : "medium",
+        qa: live && fixes.visible,
+      };
+    };
 
     let head = start;
     let round = 0;
     let rereadAll = false;
-    let next: ReturnType<typeof after> = {
+    let next: ReturnType<typeof reviewAfter> = {
       from: fixedPoint,
       effort: quick ? "medium" : "high",
       qa: live,
     };
+
     if (earlier !== undefined) {
       const fixes = yield* fix(
         "decided",
         ledger.filter(({ id }) => decided.includes(id)),
       );
       head = yield* headAt("decided-head");
-      next = after(fixes, start, head);
+      next = reviewAfter(fixes, start, head);
     }
 
     while (next !== undefined) {
       round += 1;
       if (round > 1) yield* title(`Polish ${branch}, round ${round}`);
+
       const { from, effort, qa } = next;
       const reviewFrom = rereadAll ? fixedPoint : from;
       const at = (name: string) => `round-${round}/${name}`;
       const began = head;
 
-      const pass = (name: string, start: string, ...task: ReadonlyArray<string>) =>
+      const pass = (name: string, passFrom: string, ...task: ReadonlyArray<string>) =>
         agent(at(name), {
           ...inside(place),
           brief: passBrief(
-            { checkout, from: start, to: head },
+            { checkout, from: passFrom, to: head },
             ...task,
             specLine,
             ledgerLine(),
@@ -345,6 +367,7 @@ const polishRounds = workflow(
         ],
         { concurrency: "unbounded" },
       );
+
       for (const { name, problem, carry } of passes) {
         if (problem !== null) problems.push(`Round ${round}, ${name}: ${problem}`);
         if (carry !== null) carried.set(name, carry);
@@ -371,20 +394,23 @@ const polishRounds = workflow(
         triage.value.entries.map((entry) => {
           const late =
             round > FIX_SENSITIVE_THROUGH_ROUND || (round >= ASK_FROM_ROUND && !entry.sensitive);
-          return late && entry.disposition === "fix" && entry.severity !== "nit"
-            ? {
-                ...entry,
-                disposition: "ask" as const,
-                reason: `Still turning up in round ${round}, so the fixes may not be converging.`,
-              }
-            : entry;
+          const notConverging = late && entry.disposition === "fix" && entry.severity !== "nit";
+          if (!notConverging) return entry;
+
+          return {
+            ...entry,
+            disposition: "ask" as const,
+            reason: `Still turning up in round ${round}, so the fixes may not be converging.`,
+          };
         }),
       );
+
       const toFix = entries.filter(({ disposition }) => disposition === "fix");
       const fixes = toFix.length === 0 ? undefined : yield* fix(at("fix"), toFix);
+
       rereadAll = round === 1 && (fixes?.fixed.length ?? 0) >= REREAD_ALL_FROM_FIXES;
       head = yield* headAt(at("head"));
-      next = after(fixes, began, head);
+      next = reviewAfter(fixes, began, head);
     }
 
     // #endregion
@@ -414,15 +440,12 @@ const polishRounds = workflow(
       }),
     });
     const end = yield* headAt("end");
-    const fixMessage = [
-      tidy.fixSubject,
-      ledger
-        .filter(
-          ({ id, disposition }) => disposition === "fix" && (id > recorded || decided.includes(id)),
-        )
-        .map(({ claim }) => `- ${claim}`)
-        .join("\n"),
-    ].join("\n\n");
+
+    const handledHere = ledger.filter(({ id }) => id > recorded || decided.includes(id));
+    const fixedClaims = handledHere
+      .filter(({ disposition }) => disposition === "fix")
+      .map(({ claim }) => `- ${claim}`);
+    const fixMessage = [tidy.fixSubject, fixedClaims.join("\n")].join("\n\n");
 
     // Built in one step and moved to in the next, so running either one twice changes nothing.
     const squashed = yield* step(
@@ -433,9 +456,12 @@ const polishRounds = workflow(
         const made = yield* git(checkout, ...range);
         const unpushed = yield* git(checkout, ...range, "--not", "--remotes");
         if (made !== unpushed) return null;
+
         const signs = yield* git(checkout, "config", "--type=bool", "commit.gpgsign").pipe(
           Effect.catch(() => Effect.succeed("false")),
         );
+        const sign = signs === "true" ? ["-S"] : [];
+
         let parent = start;
         for (const [sha, message] of [
           [head, fixMessage],
@@ -443,19 +469,22 @@ const polishRounds = workflow(
         ]) {
           const tree = yield* git(checkout, "rev-parse", `${sha}^{tree}`);
           if (tree === (yield* git(checkout, "rev-parse", `${parent}^{tree}`))) continue;
-          const sign = signs === "true" ? ["-S"] : [];
+
           const args = ["commit-tree", tree, "-p", parent, ...sign, "-F", "-"];
           parent = yield* command(checkout, "git", args, message);
         }
+
         return parent;
       }),
     );
+
     if (squashed !== null) {
       yield* step(
         "move-branch",
         { returns: Schema.Void },
         Effect.gen(function* () {
           if ((yield* git(checkout, "rev-parse", "HEAD")) === squashed) return;
+
           yield* git(checkout, "update-ref", "-m", "polish: squash", "HEAD", squashed, end);
         }),
       );
@@ -473,8 +502,14 @@ const polishRounds = workflow(
         after: git(checkout, "diff", "--shortstat", fixedPoint, end),
       }),
     );
+
     return {
-      ...{ lead, spec, uncommitted, live: visibleApp, ledger, problems },
+      lead,
+      spec,
+      uncommitted,
+      live: visibleApp,
+      ledger,
+      problems,
       carried: Object.fromEntries(carried),
       failures: tidy.failures,
       rounds: (earlier?.rounds ?? 0) + round,
@@ -489,12 +524,14 @@ const polishRounds = workflow(
 
 export const reportOf = (polished: Polished, quick = false) => {
   const { ledger, problems, failures, rounds, spec, uncommitted } = polished;
+
   const sorted = (disposition: string) =>
     ledger.filter((entry) => entry.disposition === disposition);
   const line = (entry: Recorded, why = entry.decision) =>
     [`- **${entry.severity}** ${where(entry)}: ${entry.claim}`, why && `_${why}_`]
       .filter(Boolean)
       .join(" ");
+
   const needsYou = [
     ...problems.map((problem) => `- A pass didn't run. ${problem}`),
     ...failures.map((failure) => `- Failing check: ${failure}`),
@@ -504,6 +541,7 @@ export const reportOf = (polished: Polished, quick = false) => {
     ]),
     ...sorted("defer").map((entry) => `- Separate work, ${where(entry)}: ${entry.claim}`),
   ];
+
   return {
     open: sorted("ask").length > 0 || problems.length > 0,
     needsYou,
@@ -521,7 +559,7 @@ export const reportOf = (polished: Polished, quick = false) => {
         .join(" "),
       sections([
         ["## Fixed", sorted("fix").map((entry) => line(entry))],
-        ["## Won't fix", sorted("won't fix").map((entry) => line(entry, entry.reason))],
+        ["## Won't fix", sorted(WONT_FIX).map((entry) => line(entry, entry.reason))],
         ["## Needs you", needsYou],
       ]),
     ]
@@ -535,19 +573,20 @@ export const polishAndAsk = Effect.fn(function* <R>(
   branch: typeof Branch.Type,
   publish: (turn: number, polished: Polished) => Effect.Effect<PullRequest | undefined, never, R>,
 ) {
-  const OTHER = { value: "something else", requireReason: true, description: "Say what." };
-  const WONT_FIX = "won't fix";
   const asked = new Set<number>();
   let earlier: Polished | undefined;
   let decided: ReadonlyArray<number> = [];
+
   for (let turn = 1; ; turn++) {
     const ended = yield* invoke(`polish-${turn}`, polishRounds, { ...branch, earlier, decided });
     if (ended.outcome !== "completed") return ended;
+
     const polished = ended.value;
     const pr = yield* publish(turn, polished);
     const open = polished.ledger.filter(
       ({ id, disposition }) => disposition === "ask" && !asked.has(id),
     );
+
     const answers = yield* askAll(
       run,
       pr,
@@ -569,30 +608,36 @@ export const polishAndAsk = Effect.fn(function* <R>(
         ]),
       ),
     );
+
     const prEnded = pr !== undefined && answers.some(Option.isNone);
-    if (prEnded) {
-      return { outcome: "completed" as const, value: polished };
-    }
+    if (prEnded) return { outcome: "completed" as const, value: polished };
+
+    for (const { id } of open) asked.add(id);
+
     const decisions = new Map(
       open.flatMap(({ id }, index) => {
-        asked.add(id);
         const answer = Option.getOrUndefined(answers[index]);
+
         return answer === undefined || answer.choice === LEAVE ? [] : [[id, answer] as const];
       }),
     );
+
     earlier = {
       ...polished,
       ledger: polished.ledger.map((entry) => {
         const answer = decisions.get(entry.id);
         if (answer === undefined) return entry;
+
         const { choice, reason } = answer;
         const decision = `You decided: ${choice}${reason ? ` (${reason})` : ""}`;
+
         return choice === WONT_FIX
-          ? { ...entry, disposition: "won't fix" as const, reason: decision, decision }
+          ? { ...entry, disposition: WONT_FIX, reason: decision, decision }
           : { ...entry, disposition: "fix" as const, decision };
       }),
     };
     decided = [...decisions].flatMap(([id, { choice }]) => (choice === WONT_FIX ? [] : [id]));
+
     if (decided.length === 0) return { outcome: "completed" as const, value: earlier };
   }
 });
@@ -611,8 +656,10 @@ workflow(
   },
   Effect.fn(function* (input, run) {
     yield* title(`Polish ${input.checkout.split("/").at(-1)}`);
+
     const polished = yield* polishAndAsk(run, input, () => Effect.succeed(undefined));
     if (polished.outcome !== "completed") return yield* stop(polished.reason);
+
     return reportOf(polished.value, input.quick);
   }),
 );

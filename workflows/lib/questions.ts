@@ -18,7 +18,9 @@ const watchPr = workflow(
   },
   Effect.fn(function* ({ project, url, run, questions }) {
     yield* title(`Watch ${url}`);
+
     yield* pullRequests.wait("ended", { project, url }, { until: "merged" });
+
     yield* step(
       "withdraw",
       { returns: Schema.Void },
@@ -41,27 +43,28 @@ export const askAll = Effect.fn(function* (
     names.map((name) => ask(name, questions[name])),
     { concurrency: "unbounded" },
   );
+
   if (pr === undefined || names.length === 0) return yield* answers;
+
   const watch = `${names[0]}/watch`;
   const key = `${run.id}/${watch}/`;
+  const stopWatching = step(
+    `${watch}/stop`,
+    { returns: Schema.Void },
+    Effect.gen(function* () {
+      for (const { id } of yield* runs({ workflow: watchPr, keyPrefix: key })) {
+        yield* cancel(id, "every question was answered");
+      }
+    }),
+  );
+
   const [answered] = yield* Effect.all(
     [
-      Effect.gen(function* () {
-        const answered = yield* answers;
-        yield* step(
-          `${watch}/stop`,
-          { returns: Schema.Void },
-          Effect.gen(function* () {
-            for (const { id } of yield* runs({ workflow: watchPr, keyPrefix: key })) {
-              yield* cancel(id, "every question was answered");
-            }
-          }),
-        );
-        return answered;
-      }),
+      answers.pipe(Effect.tap(() => stopWatching)),
       invoke(watch, watchPr, { ...pr, run: run.id, questions: names }, { key }),
     ],
     { concurrency: "unbounded" },
   );
+
   return answered;
 });

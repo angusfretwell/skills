@@ -2,7 +2,18 @@
 // That is why polish, ship-it and questions are in lib/, and only this file imports them.
 import { polishAndAsk, reportOf } from "./lib/polish.ts";
 import { askAll, LEAVE, type PullRequest } from "./lib/questions.ts";
-import { brief, busy, data, gh, inside, Model, PATIENCE, RETRY, sections } from "./lib/shared.ts";
+import {
+  brief,
+  busy,
+  data,
+  defaultBranch,
+  gh,
+  inside,
+  Model,
+  PATIENCE,
+  RETRY,
+  sections,
+} from "./lib/shared.ts";
 import { shipIt } from "./lib/ship-it.ts";
 
 const { agent, invoke, pullRequests, step, stop, subject, title, workflow } = T3;
@@ -27,8 +38,16 @@ const WorkItem = Schema.Struct({
 });
 
 const ItemReport = Schema.Struct({
-  // prettier-ignore
-  outcome: Schema.Literals(["merged", "held", "not ready", "draft", "PR open", "branch only", "failed", "blocked"]),
+  outcome: Schema.Literals([
+    "merged",
+    "held",
+    "not ready",
+    "draft",
+    "PR open",
+    "branch only",
+    "failed",
+    "blocked",
+  ]),
   reasons: Schema.Array(Schema.String),
   branch: Schema.optional(Schema.String),
   pr: Schema.optional(Schema.String),
@@ -55,10 +74,8 @@ const workOnItem = workflow(
   Effect.fn(function* (input, run) {
     const { project, base, item, model } = input;
     yield* title(`${item.id} ${item.title}`);
-    let report = { needsYou: [], stages: {} } as Omit<
-      typeof ItemReport.Type,
-      "outcome" | "reasons"
-    >;
+
+    let report: Omit<typeof ItemReport.Type, "outcome" | "reasons"> = { needsYou: [], stages: {} };
     const ended = (outcome: (typeof ItemReport.Type)["outcome"], ...reasons: Array<string>) => ({
       ...report,
       outcome,
@@ -90,7 +107,9 @@ const workOnItem = workflow(
     );
     const { checkout, branch } = built;
     report = { ...report, branch, stages: { implement: built.summary } };
+
     if (!built.done) return ended("failed", `Implement: ${built.summary}`);
+
     if (checkout === project) return ended("failed", "Implement: it worked outside its worktree.");
 
     // #endregion
@@ -104,6 +123,7 @@ const workOnItem = workflow(
       (turn, soFar) =>
         Effect.gen(function* () {
           if (input.noPr) return undefined;
+
           const { open, report: polishReport } = reportOf(soFar, input.quick);
           const { value } = yield* agent(`pr-${turn}`, {
             thread: lead,
@@ -116,30 +136,42 @@ const workOnItem = workflow(
             ),
             returns: Schema.Struct({ url: Schema.String }),
           });
+
           pr = { project, url: value.url };
           yield* subject(value.url);
+
           return pr;
         }),
     );
     if (polished.outcome !== "completed") {
       return ended("failed", `Polish ${polished.outcome}: ${polished.reason}`);
     }
+
     const { open, needsYou, report: polishReport } = reportOf(polished.value, input.quick);
     report = { ...report, needsYou, stages: { ...report.stages, polish: polishReport } };
+
     if (pr === undefined) return ended("branch only");
+
     const { url } = pr;
     report = { ...report, pr: url };
+
     const standing = yield* step(
       "ready",
       { returns: Schema.String, retry: RETRY },
       Effect.gen(function* () {
         const now = yield* pullRequests.read({ project, url });
-        if (!open && now.state === "open" && now.isDraft) yield* gh(checkout, "pr", "ready", url);
+        const canLeaveDraft = !open && now.state === "open" && now.isDraft;
+
+        if (canLeaveDraft) yield* gh(checkout, "pr", "ready", url);
+
         return now.state;
       }),
     );
+
     if (standing === "merged") return ended("merged");
+
     if (open) return ended("draft");
+
     if (!input.ship) return ended("PR open");
 
     // #endregion
@@ -149,20 +181,29 @@ const workOnItem = workflow(
     let evidence = polishReport;
     let tries = 0;
     let words = "";
+
     for (let n = 1; ; n++) {
       const at = yield* pullRequests.wait(`checks-${n}`, pr, {
         until: "checks",
         timeout: "5 hours",
       });
       let stuck = "Its checks were still running after 5 hours.";
+
       if (Option.isSome(at)) {
         const { state, checks, mergeability } = at.value;
+
         if (state === "merged") return ended("merged");
+
         if (state === "closed") return ended("not ready", "It was closed.");
-        if (checks !== "failing" && mergeability !== "conflicting") break;
+
+        const unblocked = checks !== "failing" && mergeability !== "conflicting";
+        if (unblocked) break;
+
         stuck = `Still blocked after ${UNBLOCK_TRIES} tries.`;
+
         if (tries < UNBLOCK_TRIES) {
           tries += 1;
+
           const { value } = yield* busy(
             agent(`unblock-${n}`, {
               thread: lead,
@@ -178,12 +219,16 @@ const workOnItem = workflow(
               }),
             }),
           );
+
           evidence = `${evidence}\n\nAfter the polish, to unblock the PR: ${value.reason}`;
           report = { ...report, stages: { ...report.stages, [`unblock ${n}`]: value.reason } };
+
           if (value.outcome === "acted") continue;
+
           stuck = value.reason;
         }
       }
+
       const [answer] = yield* askAll(run, pr, {
         [`stuck-${n}`]: {
           kind: "stuck",
@@ -198,7 +243,9 @@ const workOnItem = workflow(
       });
       const prEnded = Option.isNone(answer);
       if (prEnded) continue;
+
       if (answer.value.choice === LEAVE) return ended("not ready", stuck);
+
       tries = 0;
       words = answer.value.reason ?? "";
       if (words !== "") evidence = `${evidence}\n\nThe user said how to unblock it: ${words}`;
@@ -219,9 +266,12 @@ const workOnItem = workflow(
     if (shipped.outcome !== "completed") {
       return ended("failed", `Ship ${shipped.outcome}: ${shipped.reason}`);
     }
+
     const { outcome, detail, report: shipReport } = shipped.value;
     report = { ...report, stages: { ...report.stages, ship: shipReport } };
+
     if (outcome === "merged") return ended("merged");
+
     return ended(outcome === "hold" ? "held" : "not ready", ...detail);
 
     // #endregion
@@ -234,6 +284,7 @@ const WorkMap = Schema.Struct({
     Schema.makeFilter((items) =>
       items.flatMap(({ id, blockedBy }, index) => {
         const earlier = items.slice(0, index).map((item) => item.id);
+
         return [
           ...(earlier.includes(id) ? [`two work items have the id ${id}`] : []),
           ...blockedBy
@@ -285,37 +336,45 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
       returns: WorkMap,
     });
     const { items } = mapped.value;
+
     yield* title(`Work on ${items.map(({ id }) => id).join(", ")}`);
+
     const base =
       input.base ??
-      (yield* step(
-        "base",
-        { returns: Schema.String, retry: RETRY },
-        gh(project, "repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"),
-      ));
+      (yield* step("base", { returns: Schema.String, retry: RETRY }, defaultBranch(project)));
 
     // #region Start each item once its blockers have merged
 
     const reports = new Map<string, Effect.Effect<typeof ItemReport.Type>>();
     const mergedWhileWaiting = new Set<string>();
+
     for (const item of items) {
       const chain = Effect.gen(function* () {
         const unstarted = (outcome: "blocked" | "failed", ...reasons: Array<string>) => ({
-          ...{ outcome, reasons, needsYou: [], stages: {} },
+          outcome,
+          reasons,
+          needsYou: [],
+          stages: {},
         });
+
         const unmerged = yield* Effect.all(
           item.blockedBy.map((id) =>
             Effect.gen(function* () {
               const { outcome, pr: url } = yield* reports.get(id);
               if (outcome === "merged") return undefined;
+
               if (url === undefined) return id;
+
               const at = yield* pullRequests.wait(
                 `${item.id}/after/${id}`,
                 { project, url },
                 { until: "merged", timeout: "30 days" },
               );
-              if (Option.isNone(at) || at.value.state !== "merged") return id;
+              const isMerged = Option.isSome(at) && at.value.state === "merged";
+              if (!isMerged) return id;
+
               mergedWhileWaiting.add(id);
+
               return undefined;
             }),
           ),
@@ -325,6 +384,7 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
         if (blockers.length > 0) {
           return unstarted("blocked", `Waiting for ${blockers.join(", ")} to merge.`);
         }
+
         const ended = yield* invoke(`${item.id}/work`, workOnItem, {
           project,
           base,
@@ -334,12 +394,15 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
           quick,
           model,
         });
+
         return ended.outcome === "completed"
           ? ended.value
           : unstarted("failed", `${ended.outcome}: ${ended.reason}`);
       });
+
       reports.set(item.id, yield* Effect.cached(chain));
     }
+
     const ends = yield* Effect.all(Object.fromEntries(reports), { concurrency: "unbounded" });
     const done = Object.fromEntries(
       Object.entries(ends).map(([id, end]) => [
@@ -358,6 +421,7 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
       ([id, { outcome, reasons, pr, branch, needsYou: needs }]) => {
         const at = pr ?? (branch === undefined ? "" : `\`${branch}\``);
         const why = reasons.map((reason) => `- ${outcome}: ${reason}`);
+
         return {
           line: `- ${[id, outcome, at].filter(Boolean).join(", ")}`,
           id,
@@ -366,6 +430,7 @@ A blocker is done when its PR has merged. Leave out blockers that are done.`,
         };
       },
     );
+
     return {
       items: done,
       report: [
