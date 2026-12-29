@@ -108,22 +108,6 @@ Merges a PR without human review when a fresh judge sub-agent, reading a `/merge
 
 Depends on `/merge-risk` and `/humanize`.
 
-### Workflows
-
-These start my [T3 Code workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md).
-
-#### [`/workflows:polish`](workflows/skills/polish/SKILL.md)
-
-Starts the `polish` workflow on the current branch, which reviews, QAs, fixes, and simplifies it in rounds. Pass `--quick` for one round without browser QA, or `--base` to name the branch it was cut from.
-
-#### [`/workflows:review-pr`](workflows/skills/review-pr/SKILL.md)
-
-Starts the `review-pr` workflow, which reviews a PR and drafts a pending review for you to edit and submit. Name the passes to run, or add your own notes for it to include.
-
-#### [`/workflows:work-on`](workflows/skills/work-on/SKILL.md)
-
-Starts the `work-on` workflow, which carries a spec or tickets through implementation, polish, and PRs. Pass `--ship` to merge each PR that passes `/ship`, `--no-pr` to stop after polish, `--quick` for a quick polish, or `--base` to build on a branch other than the default.
-
 ### Deprecated
 
 #### [`/polish`](skills/deprecated/polish/SKILL.md)
