@@ -110,7 +110,7 @@ Depends on `/merge-risk` and `/humanize`.
 
 ### T3 Code
 
-These start the workflows in [`workflows/`](workflows). They need [T3 Code](https://github.com/pingdotgg/t3code) with workflows turned on in Settings → Labs, and the contents of that folder copied to `~/.t3/workflows/`. They run only when you type their names; an agent can't start them on its own.
+These start my [T3 Code workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md).
 
 #### [`/t3-polish`](skills/t3/t3-polish/SKILL.md)
 
