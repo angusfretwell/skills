@@ -102,6 +102,12 @@ Takes 2x screenshots of each page you name, or of each screen your branch change
 
 Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/agent-browser).
 
+#### [`/ship`](skills/engineering/ship/SKILL.md)
+
+Merges a PR without human review when a fresh judge sub-agent, reading a `/merge-risk` report, rules out each of three reasons to hold it: an unmet precondition, a one-way door the spec never agreed to, and a high-stakes change with no evidence it works. Pass `--dry-run` to get the verdict without merging, or `--comment` to post it on the PR.
+
+Depends on `/merge-risk` and `/humanize`.
+
 ### Deprecated
 
 #### [`/polish`](skills/deprecated/polish/SKILL.md)
@@ -116,12 +122,6 @@ Reviews a PR with you: runs code review, standards and spec review, and browser 
 
 Depends on [`/mattpocock-skills:code-review`](https://github.com/mattpocock/skills), `/qa`, and `/humanize`. Comment shapes adapted from [`/show-me`](https://github.com/humanlayer/skills).
 
-#### [`/ship-it`](skills/deprecated/ship-it/SKILL.md)
-
-Merges a PR without human review when a fresh judge sub-agent, reading a `/merge-risk` report, rules out each of three reasons to hold it: an unmet precondition, a one-way door the spec never agreed to, and a high-stakes change with no evidence it works. Pass `--dry-run` to get the verdict without merging, or `--comment` to post it on the PR.
-
-Depends on `/merge-risk` and `/humanize`.
-
 #### [`/unblock-pr`](skills/deprecated/unblock-pr/SKILL.md)
 
 Gets an open PR's checks passing: reruns transient failures, fixes real ones, and merges the base to resolve conflicts, stopping after three pushes. Pass `--cap` to change the limit. A calling skill can supply its own way to wait and to ask a human.
@@ -130,6 +130,6 @@ Depends on `/commit`, `/humanize`, and [`/mattpocock-skills:diagnosing-bugs`](ht
 
 #### [`/work-on`](skills/deprecated/work-on/SKILL.md)
 
-Carries a spec or its tickets through implementation, `/polish`, and a PR in one workflow, running tickets that don't block each other in parallel. Pass `--ship` to merge each PR through `/ship-it` and then start the tickets it unblocks, or `--no-pr` to stop after polish.
+Carries a spec or its tickets through implementation, `/polish`, and a PR in one workflow, running tickets that don't block each other in parallel. Pass `--ship` to merge each PR through `/ship` and then start the tickets it unblocks, or `--no-pr` to stop after polish.
 
-Depends on `/polish`, `/unblock-pr`, `/ship-it`, `/pr`, and [`/mattpocock-skills:tdd`](https://github.com/mattpocock/skills).
+Depends on `/polish`, `/unblock-pr`, `/ship`, `/pr`, and [`/mattpocock-skills:tdd`](https://github.com/mattpocock/skills).

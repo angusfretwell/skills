@@ -26,7 +26,8 @@
         "qa",
         "record-demo",
         "record-explainer",
-        "screenshot"
+        "screenshot",
+        "ship"
       ]
     },
     {
@@ -35,7 +36,6 @@
       "skills": [
         "polish",
         "review-pr",
-        "ship-it",
         "unblock-pr",
         "work-on"
       ]

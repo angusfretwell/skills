@@ -1,5 +1,5 @@
 // T3 Code runs each top-level file separately, so a workflow that two of them load registers twice.
-// That is why polish, ship-it and questions are in lib/, and only this file imports them.
+// That is why polish and questions are in lib/, and only this file imports them.
 import { polishAndAsk, reportOf } from "./lib/polish.ts";
 import { askAll, type PullRequest } from "./lib/questions.ts";
 import {
@@ -14,7 +14,6 @@ import {
   RETRY,
   sections,
 } from "./lib/shared.ts";
-import { shipIt } from "./lib/ship-it.ts";
 
 const { invoke, pullRequests, step, stop, subject, title, workflow } = T3;
 
@@ -58,7 +57,7 @@ const ItemReport = Schema.Struct({
 const workOnItem = workflow(
   "work-on-item",
   {
-    version: 1,
+    version: 2,
     payload: Schema.Struct({
       project: Schema.String,
       base: Schema.String,
@@ -69,7 +68,11 @@ const workOnItem = workflow(
       model: Schema.optional(Model),
     }),
     returns: ItemReport,
-    asks: { finding: "Fixes to decide", stuck: "Pull requests that are stuck" },
+    asks: {
+      finding: "Fixes to decide",
+      stuck: "Pull requests that are stuck",
+      held: "Pull requests on hold",
+    },
   },
   Effect.fn(function* (input, run) {
     const { project, base, item, model } = input;
@@ -252,24 +255,60 @@ const workOnItem = workflow(
 
     // #region Ship
 
-    const shipped = yield* invoke("ship", shipIt, {
-      pr: url,
-      project,
-      checkout,
-      evidence,
-      comment: true,
-      model,
+    const { value: shipped, thread: gate } = yield* agent("ship", {
+      ...inside({ project, checkout, model }),
+      brief: paragraphs(
+        `Run \`/angus:ship ${url} --comment\`. Return its \`outcome\` and its whole \`report\`. \`reasons\` takes each failing condition, hold, or refusal as its own entry, and is empty when it merged or is queued.`,
+        data("Evidence from earlier work", evidence),
+      ),
+      returns: Schema.Struct({
+        outcome: Schema.Literals(["not ready", "merged", "queued", "hold", "refused"]),
+        reasons: Schema.Array(Schema.String),
+        report: Schema.String,
+      }),
     });
-    if (shipped.outcome !== "completed") {
-      return ended("failed", `Ship ${shipped.outcome}: ${shipped.reason}`);
+    report = { ...report, stages: { ...report.stages, ship: shipped.report } };
+
+    if (shipped.outcome === "not ready" || shipped.outcome === "refused") {
+      return ended("not ready", ...shipped.reasons);
     }
 
-    const { outcome, detail, report: shipReport } = shipped.value;
-    report = { ...report, stages: { ...report.stages, ship: shipReport } };
+    if (shipped.outcome === "hold") {
+      const [answer] = yield* askAll(run, pr, {
+        held: {
+          kind: "held",
+          title: `Merge ${item.id} ${item.title}?`,
+          links: [{ label: "The pull request", url }],
+          data: { body: shipped.report },
+          choices: [
+            {
+              value: "merge it",
+              description: "Merges the commit the judge read, and no later one.",
+            },
+            { value: LEAVE, description: "It stays open for you." },
+          ],
+        },
+      });
 
-    if (outcome === "merged") return ended("merged");
+      if (Option.isSome(answer)) {
+        if (answer.value.choice === LEAVE) return ended("held", ...shipped.reasons);
 
-    return ended(outcome === "hold" ? "held" : "not ready", ...detail);
+        const { value: merge } = yield* agent("merge-held", {
+          thread: gate,
+          brief:
+            "The user read the holds and chose to merge the PR. Merge it as `/angus:ship` says, pinned to the commit the judge reviewed. Set `refusal` to why GitHub refused the merge, or to null when it merged or is queued.",
+          returns: Schema.Struct({ refusal: Schema.NullOr(Schema.String) }),
+        });
+        if (merge.refusal !== null) return ended("not ready", merge.refusal);
+      }
+    }
+
+    const landed = yield* pullRequests.wait("landed", pr, { until: "merged", timeout: "3 hours" });
+    if (Option.isNone(landed)) {
+      return ended("not ready", "It still hadn't merged after 3 hours in the merge queue.");
+    }
+
+    return landed.value.state === "merged" ? ended("merged") : ended("not ready", "It was closed.");
 
     // #endregion
   }),
