@@ -1,5 +1,5 @@
 ---
-name: t3-polish
+name: polish
 description: Start the T3 Code workflow that reviews, QAs, fixes, and simplifies the current branch in rounds.
 argument-hint: "[--base <branch>] [--quick]"
 disable-model-invocation: true

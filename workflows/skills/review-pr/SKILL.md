@@ -1,5 +1,5 @@
 ---
-name: t3-review-pr
+name: review-pr
 description: Start the T3 Code workflow that reviews a PR and drafts the review for you to submit.
 argument-hint: "[<pr>] [passes] [notes]"
 disable-model-invocation: true

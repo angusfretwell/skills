@@ -13,6 +13,16 @@
       "description": "Skills for writing, explaining, and software engineering."
     },
     {
+      "name": "workflows",
+      "displayName": "angusfretwell/skills workflows",
+      "source": "./workflows",
+      "description": "Skills that start Angus Fretwell's T3 Code workflows.",
+      "author": {
+        "name": "Angus Fretwell",
+        "url": "https://github.com/angusfretwell"
+      }
+    },
+    {
       "name": "mattpocock-skills",
       "displayName": "mattpocock/skills",
       "source": {

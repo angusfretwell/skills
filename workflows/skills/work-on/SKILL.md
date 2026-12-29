@@ -1,5 +1,5 @@
 ---
-name: t3-work-on
+name: work-on
 description: Start the T3 Code workflow that carries a spec or tickets through implementation, polish, and PRs.
 argument-hint: "<spec or tickets> [--base <branch>] [--no-pr] [--ship] [--quick]"
 disable-model-invocation: true
