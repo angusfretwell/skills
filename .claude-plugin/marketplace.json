@@ -16,11 +16,7 @@
       "name": "workflows",
       "displayName": "angusfretwell/skills workflows",
       "source": "./workflows",
-      "description": "Skills that start T3 Code workflows.",
-      "author": {
-        "name": "Angus Fretwell",
-        "url": "https://github.com/angusfretwell"
-      }
+      "description": "Skills that start T3 Code workflows."
     },
     {
       "name": "mattpocock-skills",
