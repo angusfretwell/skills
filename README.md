@@ -68,6 +68,8 @@ Creates git commits in [Conventional Commits](https://www.conventionalcommits.or
 
 Cleans up a branch's changes: removes AI slop, such as needless comments and defensive code, and spaces the code out so it reads easily.
 
+Depends on `/write-tests`.
+
 #### [`/merge-risk`](skills/engineering/merge-risk/SKILL.md)
 
 Reports what a PR risks when it lands: each precondition and whether it is met, every one-way door and whether the spec agreed to it, and each high-stakes change with the evidence that proves it.
