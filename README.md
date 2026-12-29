@@ -108,6 +108,10 @@ Merges a PR without human review when a fresh judge sub-agent, reading a `/merge
 
 Depends on `/merge-risk` and `/humanize`.
 
+#### [`/write-tests`](skills/engineering/write-tests/SKILL.md)
+
+Keeps agents from adding low-value tests. They plan the tests, cut any that guard trivial code or repeat another test, and prove the rest by breaking the source and watching each one fail. Ask it to trim a branch's tests and it applies the same cut.
+
 ### Deprecated
 
 #### [`/polish`](skills/deprecated/polish/SKILL.md)
