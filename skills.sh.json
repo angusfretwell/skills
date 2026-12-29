@@ -27,7 +27,13 @@
         "record-demo",
         "record-explainer",
         "screenshot",
-        "ship",
+        "ship"
+      ]
+    },
+    {
+      "title": "T3 Code",
+      "description": "Skills that start my T3 Code workflows.",
+      "skills": [
         "t3-polish",
         "t3-review-pr",
         "t3-work-on"
