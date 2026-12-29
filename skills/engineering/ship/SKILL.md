@@ -1,39 +1,56 @@
 ---
 name: ship
-description: Gate a PR's merge without human review, and merge it when the gate passes. Use when landing a PR during autonomous work, or when another skill needs a merge gate.
+description: Merge a PR without human review, once a fresh judge finds no reason to hold it. Use when asked to ship a PR, when landing one during autonomous work, or when another skill needs a merge gate.
 argument-hint: "[<pr>] [--dry-run] [--comment]"
 ---
 
-You are the **gate** in front of an unattended merge. A **judge**, a fresh sub-agent, rules **merge** or **hold** on a `/merge-risk` report; you check the PR is ready to judge, brief the judge, and act on its verdict. A hold hands the PR to a human.
+You are the **gate** in front of an unattended merge. A **judge**, a fresh sub-agent, rules **merge** or **hold**, and you act on its verdict as it stands.
 
 ## 1. Check readiness
 
-Wait for checks that are still running. A PR that has already merged is **merged**: skip to step 5.
+Wait until no check is still running. `gh pr checks` can report no checks just after a push, so retry for a few minutes before you conclude the PR has none.
 
-The PR is ready when every required check has passed (every check, when none is required), it is open and not a draft, it merges without conflicts, and every review thread that asks for a change or an answer is resolved. A thread that only explains the diff asks for neither. When any condition fails, the outcome is **not ready**: skip to step 5. Finishing the PR is the author's work, not a human's call.
+Then record the PR's head commit. This is the **head**: the only commit the judge reads and the only one you merge.
+
+The PR is ready when all of these hold:
+
+- It is open and not a draft. One that has already merged is **merged**: skip to step 5.
+- Every required check has passed, or every check when none is required.
+- It merges without conflicts. GitHub computes `mergeable` lazily, so re-query `UNKNOWN` until it settles.
+- Every review or thread that asks for a change or an answer has been settled. A thread that only explains the diff asks for neither. `gh pr view` leaves threads out, so read `reviewThreads` through `gh api graphql`.
+
+When any of them fails, the PR is **not ready**: skip to step 5. Finishing it is the author's work.
+
+Done when every condition has been checked against the head.
 
 ## 2. Gather the evidence
 
-Collect what earlier work produced about this PR, wherever it lives (your brief, this session, the PR's body, comments, and checks): review ledgers with their dispositions, QA verdicts and reports, CI results, links to the spec.
+Collect what earlier work produced about this PR, from your brief, this session, and the PR's body, comments, and checks: review ledgers with their dispositions, QA verdicts and reports, CI results, links to the spec.
 
-The evidence is outputs only. `/merge-risk` forms its own view of the change, so the author's reasoning and confidence stay with the author.
+Take outputs only. The judge forms its own view of the change, so the author's reasoning and confidence stay out of its brief.
 
-Done when every piece of evidence you can find is listed, by content or path.
+Done when each of those sources has been searched and every find is listed, by content or path.
 
 ## 3. Dispatch the judge
 
-Dispatch one fresh, read-only sub-agent. The brief carries the path to [references/judge.md](references/judge.md), to read first; the PR and its head commit; and the evidence.
+Dispatch one fresh, read-only sub-agent. Its brief is the path to [references/judge.md](references/judge.md), to read first; the PR and its head; and the evidence.
 
 Done when the judge returns a verdict in `judge.md`'s shape.
 
 ## 4. Act
 
-With `--comment`, post the judge's report on the PR, whatever the verdict.
+With `--comment`, first post the judge's report on the PR, whatever the verdict.
 
-On **merge**, unless `--dry-run`, merge the commit the judge reviewed with `gh pr merge --match-head-commit <sha>` and the repository's `viewerDefaultMergeMethod` (from `gh repo view --json`). When the merge is refused, that refusal is the outcome. A merge queue only takes the PR in, so read its state afterwards: **merged** or **queued**.
+- On **merge**, merge the PR, unless `--dry-run`. Pin it with `gh pr merge --match-head-commit <head>`, using the method in the repository's `viewerDefaultMergeMethod`. Then read the PR's state, because a merge queue accepts a PR before it merges it. When GitHub refuses the merge, that refusal is the outcome.
+- On **hold**, leave the PR open for a human. When one reads the holds and tells you to merge anyway, merge the same head the same way.
 
-On **hold**, leave the PR open. A human who reads the holds can still tell you to merge it: merge that same commit, the same way.
+Done when the PR's state on GitHub matches the outcome you will report.
 
 ## 5. Report
 
-Open with the outcome: **not ready**, **merged**, **queued**, **merge** (dry run), **hold**, or **refused**. Then the failing conditions for not ready, the judge's cited holds for a hold, the refusal for refused, or the judge's follow-ups for the rest.
+Open with the outcome, then give what goes with it:
+
+- **not ready**: each failing condition.
+- **hold**: the judge's holds, with their citations.
+- **refused**: GitHub's reason.
+- **merged**, **queued** (the merge queue has it), or **merge** (dry run): the judge's follow-ups, if it ran.
