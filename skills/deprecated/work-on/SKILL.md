@@ -24,14 +24,14 @@ Done when every work item is on the frontier or names every blocker it waits on.
 
 ## 2. Author the script
 
-Read the `SKILL.md` of `/polish`, `/unblock-pr`, and `/ship-it`, and ship-it's `references/judge.md`. They are the source of truth for their stages: the script encodes their orchestration.
+Read the `SKILL.md` of `/polish`, `/unblock-pr`, and `/ship`, and ship's `references/judge.md`. They are the source of truth for their stages: the script encodes their orchestration.
 
 ### Translation
 
 Workflow agents are **leaves**: they have no Agent tool and no way to reach the user. So the script makes every dispatch, and each brief answers the questions its skill would put to the user.
 
 - Each sub-agent a skill dispatches becomes an `agent()` call, briefed as the skill says.
-- The skill's own orchestrator work (polish's scoping, triage, and round planning; ship-it's readiness check and acting on the verdict) becomes an `agent()` call that returns its result through a schema.
+- The skill's own orchestrator work (polish's scoping, triage, and round planning; ship's readiness check and acting on the verdict) becomes an `agent()` call that returns its result through a schema.
 - The skill's loops, exits, and carried state become script control flow. Polish's ledger and fixtures live in the script and ride into every brief that needs them.
 - Polish's `/mattpocock-skills:code-review` pass becomes two parallel `agent()` calls, one for its Spec axis and one for its Standards axis, each briefed per that skill.
 
@@ -46,7 +46,7 @@ For each work item, in order:
 1. **Implement.** Use `/mattpocock-skills:tdd` where possible. The seams the spec names count as agreed; where it names none, the agent picks them and reports its choice. Run typechecking and single test files regularly, and the full test suite once at the end. Commit to the work item's branch.
 2. **Polish.** `/polish`, translated, with the work item as its spec.
 3. **Open the PR**, unless `--no-pr`. `/pr`, as a draft when polish left an **ask** open.
-4. **Ship**, with `--ship` and a PR that is not a draft. One agent runs `/unblock-pr` at its default cap, with no escalation, and returns the outcome through a schema. On **green**, `/ship-it --comment`, translated, with polish's report as its evidence.
+4. **Ship**, with `--ship` and a PR that is not a draft. One agent runs `/unblock-pr` at its default cap, with no escalation, and returns the outcome through a schema. On **green**, `/ship --comment`, translated, with polish's report as its evidence.
 
 A stage that fails ends its work item's chain.
 
@@ -69,6 +69,6 @@ Done when the workflow returns.
 ## 4. Report
 
 - One line per work item: its id, outcome, and PR or branch. A failure names the stage and why.
-- `## Needs you`: grouped by work item with its PR. Polish's asks with their candidate fixes, recommendation first; polish's defers; ship-it's holds with their citations; and each **not ready** PR's failing conditions.
+- `## Needs you`: grouped by work item with its PR. Polish's asks with their candidate fixes, recommendation first; polish's defers; ship's holds with their citations; and each **not ready** PR's failing conditions.
 
 Then stop.
