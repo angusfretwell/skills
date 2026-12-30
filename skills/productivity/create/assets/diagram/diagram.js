@@ -117,7 +117,7 @@ const drawWire = (wire, layer) => {
         );
     }
     const jog = Math.abs(start[across] - end[across]);
-    if (jog < 3) end[across] = start[across];
+    if (jog < 1) end[across] = start[across];
     else if (jog < RADIUS * 2)
       problems.push(
         `Wire ${name} has a ${Math.round(jog)}px kink. End it with @= to straighten it`,
@@ -191,7 +191,20 @@ const isInstalled = (font) => {
   );
 };
 
+const COLOURS = ["blue", "green", "red", "purple", "amber"];
+
 const check = () => {
+  const spent = COLOURS.filter((colour) =>
+    [...root.querySelectorAll(`.${colour}`)].some(
+      (element) => !element.closest(`.zone.${colour}`),
+    ),
+  );
+  if (spent.length > 2) {
+    problems.push(
+      `Uses ${spent.length} colours (${spent.join(", ")}). Keep one accent, or red and green`,
+    );
+  }
+
   const cards = [...root.querySelectorAll(".card")];
   const labels = [...root.querySelectorAll("a-wire")].filter(
     (wire) => wire.childElementCount,

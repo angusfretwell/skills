@@ -7,76 +7,55 @@
     <style>
       .diagram {
         display: grid;
-        grid-template-columns: 180px 760px 200px;
-        gap: 0 104px;
-        align-items: center;
+        grid-template-columns: 180px auto 180px;
+        gap: 72px 112px;
       }
 
-      #shop {
+      .zone {
         display: grid;
-        gap: 80px;
+        grid-template-columns: 180px 180px;
+        gap: 0 160px;
       }
 
-      #front {
-        display: grid;
-        grid-template-columns: 200px 260px;
-        justify-content: space-between;
-      }
-
-      #payments {
-        display: grid;
-        grid-template-columns: 260px 200px;
-        justify-content: space-between;
-      }
-
-      #payments .title {
+      .title {
         grid-column: 1 / -1;
+      }
+
+      .card {
+        height: 72px;
       }
     </style>
   </head>
   <body>
     <div class="diagram">
-      <div class="card window" id="customer" style="height: 120px">
-        Customer
+      <div class="card beside-zone" id="customer">Customer</div>
+      <div class="zone hatch">
+        <div class="title">Shop</div>
+        <div class="card" id="web">Web app</div>
+        <div class="card solid" id="orders">Orders API</div>
       </div>
+      <div class="card beside-zone" id="kitchen">Kitchen</div>
 
-      <div class="zone" id="shop">
-        <div>
-          <div class="title"><i data-icon="store"></i>Shop</div>
-          <div id="front">
-            <div class="card" id="web">Web app</div>
-            <div class="card" id="orders" style="height: 88px">Orders API</div>
-          </div>
-        </div>
-        <div class="zone hatch" id="payments">
-          <div class="title"><i data-icon="credit-card"></i>Payments</div>
-          <div class="card" id="ledger">Ledger</div>
-          <div class="card" id="gateway">Card gateway</div>
-        </div>
+      <div class="zone hatch" style="grid-column: 2">
+        <div class="title">Payments</div>
+        <div class="card" id="ledger">Ledger</div>
+        <div class="card" id="gateway">Card gateway</div>
       </div>
+      <div class="card beside-zone" id="retry">Ask for another card</div>
 
-      <div class="stack" style="gap: 150px">
-        <div class="card" id="kitchen">
-          <i data-icon="chef-hat" class="large"></i>Kitchen
-        </div>
-        <div class="card dashed" id="retry">Ask for another card</div>
-      </div>
-
-      <a-wire from="customer.right" to="web.left" bend="0.4"></a-wire>
-      <a-wire from="web.right" to="orders.left@="
-        ><span class="pill">POST /orders</span></a-wire
+      <a-wire from="customer.right" to="web.left"></a-wire>
+      <a-wire from="web.right" to="orders.left"
+        ><span class="pill">Order</span></a-wire
       >
-      <a-wire from="gateway.top" to="orders.bottom@=" arrows="both">
-        <span class="pill dot"><i data-icon="shield-check"></i></span>
-      </a-wire>
-      <a-wire from="gateway.left" to="ledger.right@="
+      <a-wire from="orders.right" to="kitchen.left" at="0.59"
+        ><span class="pill">Paid</span></a-wire
+      >
+      <a-wire from="orders.bottom" to="gateway.top" arrows="both"></a-wire>
+      <a-wire from="gateway.left" to="ledger.right"
         ><span class="pill">Record</span></a-wire
       >
-      <a-wire class="green" from="orders.right" to="kitchen.left@="
-        ><span class="pill green">Paid</span></a-wire
-      >
-      <a-wire class="red" from="gateway.right" to="retry.left@="
-        ><span class="pill red">Declined</span></a-wire
+      <a-wire from="gateway.right" to="retry.left" at="0.59"
+        ><span class="pill">Declined</span></a-wire
       >
     </div>
     <script type="module" src="diagram.js"></script>

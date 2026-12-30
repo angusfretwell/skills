@@ -8,7 +8,7 @@
 
 ## HTML diagram kit
 
-Copy [`assets/diagram/`](../assets/diagram) to your working directory, and write your diagram in place of `example.html`. Start by reading the example: it uses every part below. Then render it at 2x, or set `SCALE=3` for print and `SCALE=0.7` for a proof at the size of a blog column:
+Copy [`assets/diagram/`](../assets/diagram) to your working directory, and write your diagram in place of `example.html`. Start by reading the example, and match how plain it is. Then render it at 2x, or set `SCALE=3` for print and `SCALE=0.7` for a proof at the size of a blog column:
 
 ```bash
 ./render.sh piece.html piece.png
@@ -20,8 +20,15 @@ Lay the shapes out with CSS grid, in fixed pixel columns, before you draw any wi
 
 1. Sketch the main path as one straight line, left to right or top to bottom, and give everything else a row or column off it.
 2. Put cards that connect to each other on the same row or column, so their wire is straight.
-3. Make cards that do the same job the same size. Between two cards, zone padding included, leave the label's width plus 50 px, or 40 px without a label.
+3. Between two cards, zone padding included, leave the label's width plus 50 px, or 40 px without a label.
 4. Check the final text size: font size × placed width ÷ diagram width. The kit's smallest text is 13 px, and on a web page it should stay above 12 px.
+
+Then keep it quiet. A diagram looks polished when its parts match and little stands out:
+
+- **Colour**: start with none. Mark the one thing to find first with `.card.solid`. Add colour only when it says something the words don't: red and green when the diagram is about outcomes, or one colour per zone when the zones are what's being compared.
+- **Icons**: start with none. A name beside an icon doesn't need the icon. Use one where it replaces the words, or give one to every card in a set.
+- **Consistency**: one card size, one kind of zone, one gap between columns. A card that looks different has to be different in kind.
+- **Wires**: draw a shared outcome once, from the zone, such as "Any step fails". Label a wire only when its ends don't explain it.
 
 A wire bends at most twice, so it can't loop back around cards. Give a return path its own row or column, or say it in words on the last card.
 
@@ -40,9 +47,11 @@ A wire bends at most twice, so it can't loop back around cards. Give a return pa
 - A wire end is `id.side`. Add `@0.25` to move it along that side, or `@=` to line it up with the other end.
 - On a wire, `arrows` is `end`, `both`, `start` or `none`. `bend` moves the corner and `at` moves the label, each from 0 to 1.
 - Several wires from the same point, with the same `bend`, merge into one trunk that fans out.
+- For a request and its reply, draw two wires, at `@0.2` and `@0.8`.
+- Put `.beside-zone` on a card outside a zone to line it up with the bottom card inside it.
+- Add a `.caption` as the last item for anything the shapes can't say, such as what dashed wires mean.
 - `.diagram.open` gives line arrowheads instead of solid ones, with a gap at both ends.
 - Restyle it with the variables at the top of `diagram.css`, set on `.diagram`: `--page`, `--ink`, `--line`, `--edge`, `--card`, `--zone`, `--shadow`, `--radius`, `--corner`, `--sans` and `--mono`.
-- Keep the neutral look and spend colour on meaning: one colour per zone, or red and green for outcomes. Use one kind of zone fill for each level of nesting.
 
 ## D2
 

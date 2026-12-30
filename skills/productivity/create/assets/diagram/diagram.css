@@ -48,10 +48,21 @@ body {
 
 .zone {
   position: relative;
-  padding: 24px;
-  border: 1.5px solid var(--edge);
+  padding: 23px;
+  border: 1px solid var(--edge);
   border-radius: 4px;
   background-color: var(--zone);
+}
+
+.beside-zone {
+  align-self: end;
+  margin-bottom: 24px;
+}
+
+.caption {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.9em;
 }
 
 .hatch {
@@ -107,7 +118,7 @@ body {
   gap: 8px;
   min-height: 60px;
   padding: 14px 20px;
-  border: 1.5px solid var(--edge);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--card);
   box-shadow: var(--shadow);
@@ -178,7 +189,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 4px 11px;
-  border: 1.5px solid var(--tone, var(--line));
+  border: 1px solid var(--tone, var(--line));
   border-radius: 99px;
   background: color-mix(in srgb, var(--tone, var(--page)) 10%, var(--page));
   color: var(--tone, var(--ink));
