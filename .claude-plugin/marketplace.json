@@ -13,7 +13,7 @@
       "description": "Skills for writing, explaining, and software engineering."
     },
     {
-      "name": "workflows",
+      "name": "workflow",
       "displayName": "angusfretwell/skills workflows",
       "source": "./workflows",
       "description": "Skills that start T3 Code workflows."
@@ -138,5 +138,8 @@
       },
       "description": "Remotion's skills for making videos with React."
     }
-  ]
+  ],
+  "renames": {
+    "workflows": "workflow"
+  }
 }
