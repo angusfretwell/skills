@@ -1,0 +1,67 @@
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 48
+    theme-overrides: {
+      N1: "#18181b"
+      N2: "#52525b"
+      N3: "#a1a1aa"
+      N4: "#d4d4d8"
+      N5: "#e4e4e7"
+      N6: "#f4f4f5"
+      N7: "#ffffff"
+      B1: "#71717a"
+      B2: "#71717a"
+      B3: "#e4e4e7"
+      B4: "#f4f4f6"
+      B5: "#fafafb"
+      B6: "#ffffff"
+      AA2: "#71717a"
+      AA4: "#f4f4f6"
+      AA5: "#ffffff"
+      AB4: "#f4f4f6"
+      AB5: "#ffffff"
+    }
+  }
+}
+***: {
+  &leaf: true
+  style.border-radius: 10
+  style.stroke-width: 1
+  style.bold: false
+  style.font-size: 17
+}
+***: {
+  &leaf: false
+  style.border-radius: 16
+  style.stroke-width: 0
+  style.font-size: 15
+  style.font-color: "#52525b"
+}
+(*** -> ***)[*]: {
+  style.stroke-width: 1
+  style.font-size: 14
+  style.border-radius: 14
+}
+classes: {
+  focus: {
+    style: {
+      fill: "#4f46e5"
+      stroke: "#4f46e5"
+      font-color: "#ffffff"
+    }
+  }
+  soft: {
+    style: {
+      fill: "#eef2ff"
+      stroke: "#6366f1"
+      font-color: "#3730a3"
+    }
+  }
+  quiet: {
+    style: {
+      stroke-dash: 4
+      font-color: "#52525b"
+    }
+  }
+}
