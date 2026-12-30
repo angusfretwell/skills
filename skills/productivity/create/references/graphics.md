@@ -1,6 +1,50 @@
 # Graphics
 
-## Diagrams with D2
+## Which diagram tool
+
+- **HTML diagram kit**, by default: anything people will look at, such as a slide, page, video or blog post. You place every shape, so it can look designed.
+- **D2**: a diagram that lives beside code and changes with it, one generated from data, or a sequence diagram. Layout is automatic, and so plainer.
+- **Mermaid**: a GitHub README, issue or PR, which draws the block by itself.
+
+## HTML diagram kit
+
+Copy [`assets/diagram/`](../assets/diagram) to your working directory, and write your diagram in place of `example.html`. Start by reading the example: it uses every part below. Then render it at 2x, or set `SCALE=3` for print and `SCALE=0.7` for a proof at the size of a blog column:
+
+```bash
+./render.sh piece.html piece.png
+```
+
+It prints the problems it finds, such as a wire that runs through a card or a label that doesn't fit. Fix them all, then look at the PNG: it can't judge balance, spacing, or two wires that cross.
+
+Lay the shapes out with CSS grid, in fixed pixel columns, before you draw any wires:
+
+1. Sketch the main path as one straight line, left to right or top to bottom, and give everything else a row or column off it.
+2. Put cards that connect to each other on the same row or column, so their wire is straight.
+3. Make cards that do the same job the same size. Between two cards, zone padding included, leave the label's width plus 50 px, or 40 px without a label.
+4. Check the final text size: font size × placed width ÷ diagram width. The kit's smallest text is 13 px, and on a web page it should stay above 12 px.
+
+A wire bends at most twice, so it can't loop back around cards. Give a return path its own row or column, or say it in words on the last card.
+
+| Part                            | Markup                                                                                                                                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card                            | `.card`, plus `.start` to align left, `.dashed` for something conditional, `.solid` for the one focal point, `.square` for a lone icon, `.window` for a browser or app                         |
+| Card with an icon and a note    | `.card.split`, holding an icon, a `.name` and a `.note`                                                                                                                                        |
+| Zone, around related cards      | `.zone`, plus `.hatch`, `.fill` or `.dashed`                                                                                                                                                   |
+| Zone heading                    | `.title`, or `.title.plain` for a large sentence-case one, or a `.pill.tag.tab` that sits on the border. Add `.middle` to centre the tab, and wire to its `id` when a wire comes in from above |
+| Small label above a card's name | `.kicker`                                                                                                                                                                                      |
+| Path, command or file name      | `.code`                                                                                                                                                                                        |
+| Icon                            | `<i data-icon="cloud"></i>`, with any [Lucide](https://lucide.dev/icons) name                                                                                                                  |
+| Colour                          | `.blue`, `.green`, `.red`, `.purple`, `.amber` or `.grey`, on a card, zone, pill or wire                                                                                                       |
+| Wire                            | `<a-wire from="api.right" to="queue.left">`, with a `.pill` inside for a label, or a `.pill.dot` holding an icon. Add `.dashed` for a path taken only sometimes                                |
+
+- A wire end is `id.side`. Add `@0.25` to move it along that side, or `@=` to line it up with the other end.
+- On a wire, `arrows` is `end`, `both`, `start` or `none`. `bend` moves the corner and `at` moves the label, each from 0 to 1.
+- Several wires from the same point, with the same `bend`, merge into one trunk that fans out.
+- `.diagram.open` gives line arrowheads instead of solid ones, with a gap at both ends.
+- Restyle it with the variables at the top of `diagram.css`, set on `.diagram`: `--page`, `--ink`, `--line`, `--edge`, `--card`, `--zone`, `--shadow`, `--radius`, `--corner`, `--sans` and `--mono`.
+- Keep the neutral look and spend colour on meaning: one colour per zone, or red and green for outcomes. Use one kind of zone fill for each level of nesting.
+
+## D2
 
 Copy [`house.d2`](../assets/house.d2) beside the diagram and start from it. It sets a quiet greyscale theme, so the few shapes you give a class stand out. For a project with its own brand, change the colours in the copy.
 
@@ -28,7 +72,6 @@ d2 --font-regular "$font" --font-semibold "$font" --font-bold "$font" piece.d2 p
 - Keep a diagram under about 12 shapes. Past that, split it by question.
 - Export PNGs from D2 itself, with `piece.png` as the output. resvg can't read the fonts D2 embeds, so it drops every label and only prints a warning.
 - `--font-*` takes `.ttf` files only.
-- In a GitHub README, issue or PR, use a Mermaid block instead, which GitHub draws by itself.
 
 ## Vector art
 

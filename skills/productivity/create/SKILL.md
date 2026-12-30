@@ -30,7 +30,7 @@ Otherwise pick the tool here:
 | PDF, report, invoice, one-pager              | Typst                             | [documents](references/documents.md)   |
 | Word document, or converting between formats | Pandoc                            | [documents](references/documents.md)   |
 | Slide deck to present from a browser or PDF  | Slidev                            | [documents](references/documents.md)   |
-| Diagram                                      | D2                                | [graphics](references/graphics.md)     |
+| Diagram                                      | HTML diagram kit, D2 or Mermaid   | [graphics](references/graphics.md)     |
 | Icon, logo, vector art, SVG export           | Hand-written SVG, resvg, Inkscape | [graphics](references/graphics.md)     |
 | Background removal                           | rembg                             | [graphics](references/graphics.md)     |
 | Terminal recording                           | VHS                               | [recordings](references/recordings.md) |
@@ -64,7 +64,7 @@ Get the pictures to look at like this, and keep the slow ones cheap with few sam
 
 Check each proof for:
 
-- **Text**: all of it present, in the intended font, inside its box, and readable at the size it will be seen. That means at least 28 px on a 1080p frame, and 8 pt in print, labels inside diagrams included.
+- **Text**: all of it present, in the intended font, inside its box, and readable at the size it will be seen. That means at least 28 px on a 1080p frame, 12 px on a web page, and 8 pt in print, labels inside diagrams included.
 - **Contrast**: 4.5:1 for text, and 3:1 for large text and for lines that carry meaning.
 - **Composition**: one clear focal point, even spacing, edges aligned, nothing cropped or overlapping by accident.
 - **Accuracy**: names, numbers and arrows match the source, and anything you assumed is marked for the user.
