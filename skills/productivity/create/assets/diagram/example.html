@@ -8,7 +8,7 @@
       .diagram {
         display: grid;
         grid-template-columns: 180px auto 180px;
-        gap: 72px 112px;
+        gap: 72px 152px;
       }
 
       .zone {
@@ -47,14 +47,14 @@
       <a-wire from="web.right" to="orders.left"
         ><span class="pill">Order</span></a-wire
       >
-      <a-wire from="orders.right" to="kitchen.left" at="0.59"
+      <a-wire from="orders.right" to="kitchen.left" at="0.57"
         ><span class="pill">Paid</span></a-wire
       >
       <a-wire from="orders.bottom" to="gateway.top" arrows="both"></a-wire>
       <a-wire from="gateway.left" to="ledger.right"
         ><span class="pill">Record</span></a-wire
       >
-      <a-wire from="gateway.right" to="retry.left" at="0.59"
+      <a-wire from="gateway.right" to="retry.left" at="0.57"
         ><span class="pill">Declined</span></a-wire
       >
     </div>

@@ -165,12 +165,14 @@ const drawWire = (wire, layer) => {
       }
     }
   }
-  if (
-    wire.childElementCount &&
-    length <
-      Math.max(wire.offsetWidth, wire.offsetHeight) * (start.dx ? 1 : 0) + 24
-  ) {
-    problems.push(`Wire ${name} is too short for its label`);
+  if (wire.childElementCount) {
+    const at = Number(wire.getAttribute("at") ?? 0.5);
+    const label = start.dx ? wire.offsetWidth : wire.offsetHeight;
+    if (Math.min(at, 1 - at) * length - label / 2 < 14) {
+      problems.push(
+        `The label on wire ${name} crowds one end. Widen the gap, or move it with "at"`,
+      );
+    }
   }
 };
 
