@@ -27,7 +27,8 @@
         "record-demo",
         "record-explainer",
         "screenshot",
-        "ship"
+        "ship",
+        "write-tests"
       ]
     },
     {

@@ -68,6 +68,8 @@ Creates git commits in [Conventional Commits](https://www.conventionalcommits.or
 
 Cleans up a branch's changes: removes AI slop, such as needless comments and defensive code, and spaces the code out so it reads easily.
 
+Depends on `/write-tests`.
+
 #### [`/merge-risk`](skills/engineering/merge-risk/SKILL.md)
 
 Reports what a PR risks when it lands: each precondition and whether it is met, every one-way door and whether the spec agreed to it, and each high-stakes change with the evidence that proves it.
@@ -107,6 +109,10 @@ Depends on [`/agent-browser`](https://www.skills.sh/vercel-labs/agent-browser/ag
 Merges a PR without human review when a fresh judge sub-agent, reading a `/merge-risk` report, rules out each of three reasons to hold it: an unmet precondition, a one-way door the spec never agreed to, and a high-stakes change with no evidence it works. Pass `--dry-run` to get the verdict without merging, or `--comment` to post it on the PR.
 
 Depends on `/merge-risk` and `/humanize`.
+
+#### [`/write-tests`](skills/engineering/write-tests/SKILL.md)
+
+Keeps agents from adding low-value tests. They plan the tests, cut any that guard trivial code or repeat another test, and prove the rest by breaking the source and watching each one fail. Ask it to trim a branch's tests and it applies the same cut.
 
 ### Deprecated
 

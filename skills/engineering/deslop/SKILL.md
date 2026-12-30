@@ -11,7 +11,7 @@ Remove slop, judged against the surrounding code:
 - Defensive checks and try/catch on trusted paths
 - Casts that only silence the type checker
 - Debug output and dead code
-- Redundant or very low-value tests
+- Low-value tests, trimmed per `/write-tests`
 - Any other pattern that doesn't fit
 
 Make the code easier to read:
