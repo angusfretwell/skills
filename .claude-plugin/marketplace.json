@@ -74,6 +74,24 @@
       }
     },
     {
+      "name": "agent-device",
+      "displayName": "callstack/agent-device",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/callstack/agent-device.git",
+        "path": "skills"
+      },
+      "strict": false,
+      "skills": [
+        "./agent-device"
+      ],
+      "description": "Mobile app automation for AI agents.",
+      "author": {
+        "name": "Callstack",
+        "url": "https://github.com/callstack"
+      }
+    },
+    {
       "name": "web-design-guidelines",
       "displayName": "vercel-labs/agent-skills",
       "source": {
