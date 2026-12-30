@@ -1,6 +1,6 @@
 ---
 name: create
-description: Make a finished media file with local tools. Use when asked for a PDF, Word document, slide deck, diagram, vector art, image cut-out, terminal recording, captions, 3D render or model, or Godot scene.
+description: Make a finished media file with local tools. Use when asked for a PDF, Word document, slide deck, diagram, vector art, image cut-out, terminal recording, captions, music, 3D render or model, or Godot scene.
 argument-hint: "<what to make>"
 ---
 
@@ -35,6 +35,7 @@ Otherwise pick the tool here:
 | Background removal                           | rembg                             | [graphics](references/graphics.md)     |
 | Terminal recording                           | VHS                               | [recordings](references/recordings.md) |
 | Captions, word timings, transcript           | WhisperX                          | [recordings](references/recordings.md) |
+| Music loop, bed or game soundtrack           | Strudel                           | [music](references/music.md)           |
 | 3D render, animation or model                | Blender                           | [3d](references/3d.md)                 |
 | Smaller 3D model for the web                 | glTF Transform                    | [3d](references/3d.md)                 |
 | Accurate glass, lenses and light             | Mitsuba                           | [3d](references/3d.md)                 |

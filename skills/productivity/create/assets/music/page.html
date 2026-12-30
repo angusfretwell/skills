@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Strudel renderer</title>
+<script type="module">
+  import * as strudel from "/strudel/index.mjs";
+
+  const problems = new Set();
+  document.addEventListener("strudel.log", ({ detail }) => {
+    if (/error|not found/i.test(detail.message)) problems.add(detail.message);
+  });
+  const { close } = AudioContext.prototype;
+  AudioContext.prototype.close = async function () {
+    if (this.state !== "closed") await close.call(this);
+  };
+  const recording = new Promise((resolve) => {
+    HTMLAnchorElement.prototype.click = async function () {
+      resolve(await (await fetch(this.href)).blob());
+    };
+  });
+
+  try {
+    const instruments = await (await fetch("/instruments.json")).json();
+    await strudel.initStrudel({
+      prebake: () => strudel.samples(instruments, `${location.origin}/sample/`),
+    });
+    const code = await (await fetch("/piece")).text();
+    const [, cps, cycles] = code.match(/^\/\/ cps=([\d.]+) cycles=(\d+)/) ?? [];
+    if (!cps) throw new Error("Start the piece with // cps=0.5 cycles=16");
+    const pattern = await strudel.evaluate(code, false);
+    if (!pattern) throw new Error("The piece didn't return a pattern");
+    await strudel.renderPatternAudio(
+      pattern,
+      Number(cps),
+      0,
+      Number(cycles),
+      48000,
+      256,
+      false,
+    );
+    await fetch("/piece", { method: "PUT", body: await recording });
+  } catch (error) {
+    problems.add(error.message);
+  }
+  window.musicProblems = [...problems];
+</script>
