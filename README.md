@@ -24,7 +24,7 @@ npx skills add angusfretwell/skills
 
 #### [`/create`](skills/productivity/create/SKILL.md)
 
-Makes a finished document, slide deck, diagram, graphic, terminal recording, set of captions, piece of music, or 3D render with open-source tools that run on your machine. It picks the tool for the job, with a tested command for each, and looks at its own renders to fix problems before you see them.
+Makes a finished document, slide deck, diagram, graphic, terminal recording, set of captions, voiceover, piece of music, or 3D render with open-source tools that run on your machine. It picks the tool for the job, with a tested command for each, and looks at its own renders to fix problems before you see them.
 
 Uses `uv`, `npx` and [mise](https://mise.jdx.dev) to fetch tools you haven't installed. Hands web app recordings and videos to `/record-demo`, `/record-explainer`, `/screenshot`, and the [Remotion skills](https://github.com/remotion-dev/skills).
 
