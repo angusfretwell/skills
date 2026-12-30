@@ -1,48 +1,48 @@
 ---
 name: write-tests
-description: Write few tests, each one worth keeping. Use before adding or changing any test, including during TDD or a bug fix, and when asked to trim low-value tests.
+description: Write few tests, each earning its keep. Use before adding or changing any test, and when asked to trim low-value ones.
 ---
 
-Every test is code someone has to review, run, and maintain, so a test starts as a cost and has to **earn its keep**. Aim for the smallest set that would stop a bad change. A small change often needs one or two, or none.
+Someone has to review, run, and maintain every test, so each one must **earn its keep**. Aim for the smallest set that would stop a bad change: often one or two tests for a small change, or none.
 
-The project's own testing docs win wherever they differ from this skill.
+The project's own testing docs override this skill.
 
-## 1. Plan the tests
+## 1. Plan
 
-Read the project's testing docs, then find the tests that already reach the code you're changing: its own, its callers', and the page, route, or end-to-end tests above it. Search test names before opening long files.
+Read the project's testing docs, then find the tests that already reach the code: its own, its callers', and the page, route, or end-to-end tests above it. Search test names before opening long files.
 
-Before writing any test, list the candidates. Give each its **break**: the small wrong edit to the source that it alone would catch.
+List candidate tests before writing any. Give each its **break**: the small wrong edit to the source that it would catch. Keep a candidate only when its break is all three:
 
-Then cut the list. A candidate stays only when all three hold:
+- **Plausible.** It's in logic someone could get wrong: a condition, a calculation, an ordering, a boundary between systems. Pass-through calls, mappings, constants, and config don't qualify, nor does anything the type checker, framework, or a library guarantees.
+- **Harmful.** Someone would be hurt if it shipped. A narrow race or contrived state with a trivial outcome doesn't qualify.
+- **Uncaught.** No existing test or other candidate, at any layer, goes red on it.
 
-- **Decision.** The break is in logic someone could plausibly get wrong: a condition, a calculation, an ordering, a boundary between systems. A call that is simply there, a one-line function, a mapping, a constant, and config decide nothing. Neither does anything the type checker, the framework, or a library guarantees.
-- **Consequence.** Someone would be hurt by the break, and it would ship unnoticed. A narrow race or contrived state with a trivial outcome fails this.
-- **Sole cover.** No existing test and no other candidate goes red on the same break, at any layer.
+Then merge repeats. One test can catch several breaks as long as it reads as one scenario:
 
-Merge the repeats in what's left, keeping one scenario per test:
-
-- One case per path through the source. Two hosts, roles, or error codes that the source treats alike are one case.
-- One test per decision, at the layer that makes it. Its callers are covered by the one main-path test of their own flow.
+- One case per path through the source. Two roles or error codes the source treats alike are one case.
+- One test per decision, at the layer that makes it. Each caller gets at most one main-path test of its own flow.
 - One assertion on the whole result, in place of a test per field.
 
-The plan is done when removing any one test from it would let through a break you'd be embarrassed to ship.
+The plan is done when removing any one test would let through a break you'd be embarrassed to ship.
 
-## 2. Write them
+## 2. Write
 
 - Assert what a user or caller observes through the public interface, against a literal taken from the requirement. A request or analytics event sent to an outside system counts as observed.
 - Pair "this never happens" with a case where it does, so the negative can't pass because nothing ran.
-- A bug fix gets one test, red without the fix.
+- Give a bug fix one test, red without the fix.
 
-New candidates that occur to you while writing go through the same cut.
+Put any candidate that occurs to you while writing through step 1.
 
-## 3. Prove them
+## 3. Prove
 
-Each test must go from green to **red** when its break is made in the source, one break per decision it covers. One you saw fail before the code existed has passed. For the rest, make the breaks in one scripted pass that runs only the affected test files, then restore the source.
+Make each break in the source and watch its test go **red**. A test you saw fail before the code existed is already proven. Script the rest as one pass, running only the tests each break could reach.
 
-Tighten or delete a test that stays green. If two tests go red on all the same breaks, keep one.
+If a test stays green, try another break in case that one changed no behaviour. If it's still green, tighten or delete the test. Where two tests go red on all the same breaks, keep one.
 
-Finish when every test has gone red on its own break and the source is restored. Report the tests you kept, and the candidates you cut in a line or two.
+Finish when every test has gone red on its own break and the source is restored. Report the tests you kept, then the candidates you cut in a line or two.
 
 ## Trimming
 
-When asked to trim, put the tests the branch added through the cut in step 1, unless told to look wider. Before deleting one as already covered, make its break and watch the covering test go red. If nothing does, the test was the only cover, so judge it on decision and consequence alone.
+Put the tests the branch added through step 1, unless told to look wider. Delete those whose break isn't plausible or harmful. Before deleting one as already caught, make its break and watch another test or the type checker go red; if nothing does, keep it.
+
+Prove the tests you merged or tightened as in step 3. Report any untested break you notice, and leave adding a test for it to the user.
